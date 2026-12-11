@@ -305,33 +305,34 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         return vec3(normal2d, mask);
       }
 
-      // Layer B: Wide, softly tapered elongated diagonal water streaks with infinitesimal S-curve (no bulb head!)
+      // Layer B: 3 large, very subtle elongated water smears at varied organic angles (whisper-quiet distortion)
       vec3 longRivulets(vec2 uv, float t) {
         vec2 totalN = vec2(0.0);
         float totalM = 0.0;
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 3; i++) {
           float fi = float(i);
-          float seed = fi * 2.17 + 0.53;
-          float yBase = 0.13 + fi * 0.148 + sin(seed * 7.0) * 0.025;
-          float slope = 0.22 + fract(sin(seed * 13.7) * 43758.5) * 0.18;
-          float halfW = 0.0085 + fract(sin(seed * 29.3) * 19341.2) * 0.0075;
-          float speed = 0.055 + fract(sin(seed * 41.1) * 12983.7) * 0.065;
+          float seed = fi * 3.19 + 0.71;
+          float yBase = 0.22 + fi * 0.27 + sin(seed * 5.0) * 0.05;
+          // Non-uniform, less obvious angles: nearly flat (0.09), gentle (0.21), gravity-pulled (0.37)
+          float slope = i == 0 ? 0.09 : (i == 1 ? 0.37 : 0.20);
+          float halfW = 0.016 + fract(sin(seed * 29.3) * 19341.2) * 0.011;
+          float speed = 0.032 + fract(sin(seed * 41.1) * 12983.7) * 0.026;
 
-          float sCurve = sin((uv.x - 0.5) * 3.14159 + seed) * 0.0035;
+          float sCurve = sin((uv.x - 0.5) * 3.14159 + seed) * 0.004;
           float pathY = yBase + (uv.x - 0.5) * slope + sCurve;
           float dy = uv.y - pathY;
 
-          float phase = fract(1.0 - (t * speed + seed * 0.37));
-          float centerX = phase * 1.55 - 0.275;
+          float phase = fract(1.0 - (t * speed + seed * 0.43));
+          float centerX = phase * 1.75 - 0.375;
 
-          float halfLen = 0.13 + fract(sin(seed * 53.0) * 9812.3) * 0.14;
+          float halfLen = 0.22 + fract(sin(seed * 53.0) * 9812.3) * 0.14;
           float dx = (uv.x - centerX) / halfLen;
           float lenEnv = clamp(1.0 - dx * dx, 0.0, 1.0);
-          float localW = halfW * pow(lenEnv, 0.45);
+          float localW = halfW * pow(lenEnv, 0.48);
 
-          float m = smoothstep(localW, localW * 0.15, abs(dy)) * smoothstep(0.0, 0.18, lenEnv);
-          vec2 n = vec2(-dx * 0.25, dy / max(localW, 0.001)) * m;
+          float m = smoothstep(localW, localW * 0.10, abs(dy)) * smoothstep(0.0, 0.25, lenEnv);
+          vec2 n = vec2(-dx * 0.18, dy / max(localW, 0.001)) * m;
 
           totalN += n;
           totalM = max(totalM, m);
@@ -348,13 +349,13 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
 
         float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.030;
 
-        // Compute visible crisp lens raindrops + smooth elongated diagonal water streaks
+        // Compute visible crisp lens raindrops + whisper-subtle large water streaks
         vec3 drops1 = staticDropsLayer(vUv, 21.0, uTime);
         vec3 drops2 = staticDropsLayer(vUv + vec2(0.37, 0.19), 38.0, uTime + 11.0);
         vec3 rivs   = longRivulets(vUv, uTime);
 
-        vec2 refrOffset = (drops1.xy * 0.030 + drops2.xy * 0.018 + rivs.xy * 0.024);
-        float dropMask = clamp(drops1.z * 0.85 + drops2.z * 0.65 + rivs.z * 0.80, 0.0, 1.0);
+        vec2 refrOffset = (drops1.xy * 0.030 + drops2.xy * 0.018 + rivs.xy * 0.011);
+        float dropMask = clamp(drops1.z * 0.85 + drops2.z * 0.65 + rivs.z * 0.28, 0.0, 1.0);
 
         // Refract the live 3D cityscape behind the wet glass
         vec2 sampleUv = clamp(vUv - refrOffset, 0.002, 0.998);

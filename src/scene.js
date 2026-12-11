@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=17';
-import { getSectionInfo } from './music.js?v=17';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=18';
+import { getSectionInfo } from './music.js?v=18';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -302,7 +302,7 @@ export class GondryScene {
     const sDist = 112;
     this.skylineMesh.position.set(
       Math.sin(CAMERA_YAW) * sDist,
-      -6.2,
+      1.8,
       -Math.cos(CAMERA_YAW) * sDist
     );
     this.skylineMesh.rotation.y = -CAMERA_YAW;

@@ -473,17 +473,18 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
           + base * trainLight
           + base * boltLight;
 
-        // Cool white fluorescent metro interior (Window B) contrasting with warm sunset outside!
-        vec3 coolBase = vec3(dot(base, vec3(0.28, 0.58, 0.14))) * vec3(0.90, 0.95, 1.04);
-        coolBase = mix(base * vec3(0.84, 0.94, 1.08), coolBase, 0.48);
-        vec3 cabinDir = normalize(vec3(0.0, 0.90, 0.44)); // overhead fluorescent ceiling tube
+        // Cool white fluorescent metro interior (Window B) with dramatic 3D normal-map relief + vivid warm exterior sweeps!
+        vec3 coolBase = vec3(dot(base, vec3(0.28, 0.58, 0.14))) * vec3(0.90, 0.96, 1.05);
+        coolBase = mix(base * vec3(0.84, 0.94, 1.08), coolBase, 0.52);
+        vec3 cabinDir = normalize(vec3(-0.12, 0.88, 0.46)); // directional overhead fluorescent ceiling tube
         float cabinDiff = max(dot(N, cabinDir), 0.0);
-        float cabinSpec = pow(max(dot(N, normalize(cabinDir + vec3(0.0, 0.0, 1.0))), 0.0), 26.0);
-        vec3 coolRelit = coolBase * (0.74 + cabinDiff * 0.42 + skyDiff * 0.14)
-          + vec3(0.86, 0.93, 1.0) * cabinSpec * 0.24
-          + coolBase * vec3(1.0, 0.76, 0.48) * (lampDiff * 0.22 + lampSpec * 0.20) * uLightIntensity
-          + coolBase * trainLight * 0.72
-          + coolBase * boltLight;
+        float cabinSpec = pow(max(dot(N, normalize(cabinDir + vec3(0.0, 0.0, 1.0))), 0.0), 22.0);
+        vec3 coolRelit = coolBase * (0.44 + cabinDiff * 0.68 + skyDiff * 0.16)
+          + vec3(0.88, 0.95, 1.0) * cabinSpec * 0.42
+          + coolBase * vec3(1.0, 0.72, 0.36) * (lampDiff * 0.62 + lampSpec * 0.52) * uLightIntensity
+          + vec3(1.0, 0.78, 0.48) * lampSpec * 0.28 * uLightIntensity
+          + coolBase * trainLight * 1.15
+          + coolBase * boltLight * 1.25;
 
         vec3 relit = mix(warmRelit, coolRelit, uCoolCabin) + vec3(grain);
 

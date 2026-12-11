@@ -2,18 +2,24 @@ import * as THREE from 'three';
 import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js';
 import { getSectionInfo } from './music.js';
 
-// Layer depth & horizontal scroll speed (world units per beat)
-// Speed scales naturally with depth so foreground viaduct poles rush past while
-// midground buildings glide in true 3D perspective — all hitting x = 0 on their exact beat!
+// 3/4 forward perspective angle (matches style_frame.jpg!)
+// Looking 32° ahead along the elevated viaduct (+X) so you see 2–3 bars of musical
+// architecture approaching from the distance like a living musical score in 9:16!
+const CAMERA_YAW = 0.56; // radians (~32°)
+const TAN_YAW = Math.tan(CAMERA_YAW);
+
+// All static city/viaduct objects share the EXACT same physical train speed so Three.js
+// 3D perspective produces 100% real optical parallax while every layer crosses center at beatDelta = 0.
+const TRAIN_SPEED = 8.4; // world units per beat
+
 const LAYER_CONFIG = {
-  pillar:     { z: -8.8,  speed: 14.5, width: 5.4,  height: 9.6,  y: -0.2 },
-  streetlamp: { z: -11.4, speed: 12.2, width: 4.5,  height: 8.0,  y: -0.3 },
-  train:      { z: -14.2, speed: 24.0, width: 17.5, height: 9.8,  y: -1.1 }, // opposite-direction express!
-  building1:  { z: -26.5, speed: 7.4,  width: 11.2, height: 19.9, y: -0.9 },
-  building2:  { z: -31.5, speed: 6.4,  width: 12.4, height: 22.0, y: -0.6 },
+  pillar:     { z: -11.5, speed: TRAIN_SPEED, width: 4.3,  height: 8.6,  y: -0.35 },
+  streetlamp: { z: -14.8, speed: TRAIN_SPEED, width: 3.6,  height: 7.0,  y: -0.45 },
+  train:      { z: -18.2, speed: 20.5,        width: 17.5, height: 9.8,  y: -1.35 }, // opposite-direction express
+  building1:  { z: -38.0, speed: TRAIN_SPEED, width: 7.6,  height: 13.5, y: -0.85 },
+  building2:  { z: -44.5, speed: TRAIN_SPEED, width: 8.6,  height: 15.3, y: -0.35 },
 };
 
-// Procedural soft radial glow texture for sodium streetlamps
 function createLampGlowTexture() {
   const size = 128;
   const c = document.createElement('canvas');
@@ -21,8 +27,8 @@ function createLampGlowTexture() {
   c.height = size;
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
-  g.addColorStop(0.0, 'rgba(255, 224, 150, 0.95)');
-  g.addColorStop(0.25, 'rgba(255, 160, 62, 0.55)');
+  g.addColorStop(0.0, 'rgba(255, 228, 158, 0.96)');
+  g.addColorStop(0.25, 'rgba(255, 162, 64, 0.58)');
   g.addColorStop(0.6, 'rgba(255, 118, 30, 0.16)');
   g.addColorStop(1.0, 'rgba(255, 90, 20, 0.0)');
   ctx.fillStyle = g;
@@ -44,16 +50,18 @@ export class GondryScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1222);
 
-    // 9:16 cinema perspective camera looking out the train window
-    this.camera = new THREE.PerspectiveCamera(46, 9 / 16, 0.1, 220);
-    this.camera.position.set(0, 0.15, 0);
+    // Wider 9:16 cinema lens (56°) angled 3/4 forward along the viaduct
+    this.camera = new THREE.PerspectiveCamera(56, 9 / 16, 0.1, 260);
+    this.camera.position.set(0, 0.25, 0);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.y = -CAMERA_YAW;
 
-    // Separate overlay scene for camera-locked train window frame & dirty glass
+    // Camera-locked foreground train window frame & dirty glass overlay
     this.overlayScene = new THREE.Scene();
     this.overlayCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -98,15 +106,17 @@ export class GondryScene {
             loader.load(
               files[key],
               (tex) => {
-                // Depth & Normal maps stay linear; color plates use sRGB
                 const isData = key.includes('Depth') || key.includes('Normals');
                 tex.colorSpace = isData ? THREE.NoColorSpace : THREE.SRGBColorSpace;
                 tex.minFilter = THREE.LinearFilter;
                 tex.magFilter = THREE.LinearFilter;
                 tex.generateMipmaps = false;
                 if (key === 'skyBackdrop') {
-                  tex.wrapS = THREE.RepeatWrapping;
+                  // ClampToEdge + sub-window repeat guarantees zero visible seam forever!
+                  tex.wrapS = THREE.ClampToEdgeWrapping;
                   tex.wrapT = THREE.ClampToEdgeWrapping;
+                  tex.repeat.set(0.72, 1.0);
+                  tex.offset.set(0.14, 0.0);
                 }
                 this.textures[key] = tex;
                 loaded++;
@@ -129,23 +139,29 @@ export class GondryScene {
   }
 
   _buildSky() {
-    // Wide panoramic dusk sky + distant city skyline aligned to the viaduct horizon
-    const geo = new THREE.PlaneGeometry(175, 92);
+    // Positioned directly along the 3/4 camera forward vector so it fills the entire window cleanly
+    const dist = 145;
+    const geo = new THREE.PlaneGeometry(185, 148);
     const mat = new THREE.MeshBasicMaterial({
       map: this.textures.skyBackdrop,
       depthWrite: false,
     });
     this.skyMesh = new THREE.Mesh(geo, mat);
-    this.skyMesh.position.set(0, 17.5, -105);
+    this.skyMesh.position.set(
+      Math.sin(CAMERA_YAW) * dist,
+      28.0,
+      -Math.cos(CAMERA_YAW) * dist
+    );
+    this.skyMesh.rotation.y = -CAMERA_YAW;
     this.scene.add(this.skyMesh);
   }
 
   _buildViaductAndTracks() {
-    // Grounded 3D elevated steel viaduct deck, steel railing & parallel tracks along bottom of window
+    // Long 3D elevated steel viaduct deck & guardrail stretching deep into the 3/4 horizon (+X)
     this.viaductGroup = new THREE.Group();
 
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x181c26,
+      color: 0x171b26,
       roughness: 0.72,
       metalness: 0.58,
     });
@@ -155,46 +171,45 @@ export class GondryScene {
       metalness: 0.85,
     });
     const groundMat = new THREE.MeshBasicMaterial({
-      color: 0x0b0e18,
+      color: 0x0a0d16,
     });
 
-    // Ambient & warm city bounce lights for the 3D viaduct metalwork
-    const hemi = new THREE.HemisphereLight(0x52699a, 0x3b2618, 1.25);
+    const hemi = new THREE.HemisphereLight(0x52699a, 0x3b2618, 1.3);
     this.scene.add(hemi);
-    const warmLight = new THREE.DirectionalLight(0xff9c4a, 0.9);
+    const warmLight = new THREE.DirectionalLight(0xff9c4a, 0.95);
     warmLight.position.set(-4, -2, -6);
     this.scene.add(warmLight);
 
-    // Dark urban valley floor below the viaduct so sky never shows beneath the steel deck
-    const cityFloor = new THREE.Mesh(new THREE.PlaneGeometry(180, 95), groundMat);
+    // Dark urban avenue below the viaduct (prevents sky bleed beneath the deck)
+    const cityFloor = new THREE.Mesh(new THREE.PlaneGeometry(340, 180), groundMat);
     cityFloor.rotation.x = -Math.PI / 2;
-    cityFloor.position.set(0, -8.5, -52);
+    cityFloor.position.set(60, -9.0, -70);
     this.viaductGroup.add(cityFloor);
 
-    // Viaduct steel girder deck
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(90, 1.4, 7.5), steelMat);
-    deck.position.set(0, -3.95, -9.8);
+    // Elevated steel viaduct deck stretching 240 units ahead along +X
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(240, 1.6, 10.5), steelMat);
+    deck.position.set(65, -4.45, -13.2);
     this.viaductGroup.add(deck);
 
-    // Parallel steel rails (for the oncoming train track!)
-    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(90, 0.12, 0.14), railMat);
-    rail1.position.set(0, -3.2, -12.6);
-    const rail2 = new THREE.Mesh(new THREE.BoxGeometry(90, 0.12, 0.14), railMat);
-    rail2.position.set(0, -3.2, -14.8);
+    // Parallel tracks for the passing express train
+    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(240, 0.14, 0.16), railMat);
+    rail1.position.set(65, -3.6, -16.8);
+    const rail2 = new THREE.Mesh(new THREE.BoxGeometry(240, 0.14, 0.16), railMat);
+    rail2.position.set(65, -3.6, -19.2);
     this.viaductGroup.add(rail1, rail2);
 
-    // Viaduct steel parapet edge + horizontal safety rails
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(90, 0.08, 0.09), steelMat);
-    topBar.position.set(0, -2.25, -7.8);
-    const midBar = new THREE.Mesh(new THREE.BoxGeometry(90, 0.06, 0.07), steelMat);
-    midBar.position.set(0, -2.75, -7.8);
+    // Horizontal steel safety guardrail running into the 3/4 vanishing point
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(240, 0.09, 0.1), steelMat);
+    topBar.position.set(65, -2.55, -10.2);
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(240, 0.07, 0.08), steelMat);
+    midBar.position.set(65, -3.15, -10.2);
     this.viaductGroup.add(topBar, midBar);
 
     // Scrolling vertical guardrail posts along the viaduct edge
-    const postGeo = new THREE.BoxGeometry(0.11, 1.4, 0.11);
-    for (let i = 0; i < 30; i++) {
+    const postGeo = new THREE.BoxGeometry(0.12, 1.5, 0.12);
+    for (let i = 0; i < 64; i++) {
       const post = new THREE.Mesh(postGeo, steelMat);
-      post.position.set((i - 15) * 2.2, -2.95, -7.8);
+      post.position.set(-16 + i * 2.8, -3.35, -10.2);
       this.viaductGroup.add(post);
       this.viaductRails.push(post);
     }
@@ -210,77 +225,79 @@ export class GondryScene {
     const pillarMat = createCutoutMaterial({
       colorMap: this.textures.pillar,
       emissiveBoost: 0.05,
-      motionBlur: 0.0045,
-      fogAmount: 0.06,
+      motionBlur: 0.0035,
+      fogAmount: 0.07,
     });
-    this.pools.pillar = this._makePool(14, () => new THREE.Mesh(pillarGeo, pillarMat));
+    this.pools.pillar = this._makePool(22, () => new THREE.Mesh(pillarGeo, pillarMat));
 
-    // Pool: Sodium Streetlamps (Hi-Hats) with real warm additive volumetric glow halo
+    // Pool: Sodium Streetlamps (Offbeat Hi-Hats) with reactive warm amber flare
     const lampGeo = new THREE.PlaneGeometry(LAYER_CONFIG.streetlamp.width, LAYER_CONFIG.streetlamp.height);
     const lampMat = createCutoutMaterial({
       colorMap: this.textures.streetlamp,
-      emissiveBoost: 0.75,
-      motionBlur: 0.002,
-      fogAmount: 0.08,
-    });
-    const glowMat = new THREE.SpriteMaterial({
-      map: lampGlowTex,
-      color: 0xffb156,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      opacity: 0.85,
+      emissiveBoost: 0.85,
+      motionBlur: 0.0015,
+      fogAmount: 0.09,
     });
     this.pools.streetlamp = this._makePool(24, () => {
       const group = new THREE.Group();
       const mesh = new THREE.Mesh(lampGeo, lampMat);
+      const glowMat = new THREE.SpriteMaterial({
+        map: lampGlowTex,
+        color: 0xffb358,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.82,
+      });
       const glow = new THREE.Sprite(glowMat);
-      // Positioned directly over the glowing sodium lamp head in streetlamp.jpg
-      glow.position.set(-1.02, 3.32, 0.15);
-      glow.scale.set(2.5, 2.5, 1);
+      glow.position.set(-0.82, 2.9, 0.15);
+      glow.scale.set(2.2, 2.2, 1);
       group.add(mesh, glow);
+      group.userData.glow = glow;
       return group;
     });
 
-    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Residential Apartments)
+    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Apartments -> Guitar Pluck)
     const b1Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building1.width,
       LAYER_CONFIG.building1.height,
-      72,
-      128
+      64,
+      112
     );
-    this.pools.building1 = this._makePool(16, () => {
+    this.pools.building1 = this._makePool(22, () => {
       const mat = createBuildingMaterial({
         colorMap: this.textures.building1,
         depthMap: this.textures.building1Depth,
         normalMap: this.textures.building1Normals,
       });
+      mat.uniforms.uDepthScale.value = 1.9;
       return new THREE.Mesh(b1Geo, mat);
     });
 
-    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower with Water Tank & Neon)
+    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower -> Counter-Melody)
     const b2Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building2.width,
       LAYER_CONFIG.building2.height,
-      72,
-      128
+      64,
+      112
     );
-    this.pools.building2 = this._makePool(16, () => {
+    this.pools.building2 = this._makePool(18, () => {
       const mat = createBuildingMaterial({
         colorMap: this.textures.building2,
         depthMap: this.textures.building2Depth,
         normalMap: this.textures.building2Normals,
       });
+      mat.uniforms.uDepthScale.value = 2.0;
       return new THREE.Mesh(b2Geo, mat);
     });
 
-    // Pool: Passing Elevated Metro Train (3 coupled carriages rushing past!)
+    // Pool: Passing Elevated Metro Train (3 coupled carriages)
     const trainGeo = new THREE.PlaneGeometry(LAYER_CONFIG.train.width, LAYER_CONFIG.train.height);
     const trainMat = createCutoutMaterial({
       colorMap: this.textures.passingTrain,
-      emissiveBoost: 0.9,
-      motionBlur: 0.008,
-      fogAmount: 0.05,
+      emissiveBoost: 0.95,
+      motionBlur: 0.007,
+      fogAmount: 0.06,
     });
     this.pools.train = this._makePool(3, () => {
       const group = new THREE.Group();
@@ -305,23 +322,23 @@ export class GondryScene {
   }
 
   _buildCatenaryWires() {
-    // 2 swooping overhead railway catenary wires undulating continuously between pillars
+    // 2 overhead railway catenary wires stretching far down the 3/4 viaduct (+X)
     const wireMat = new THREE.LineBasicMaterial({
       color: 0x161a24,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.76,
     });
 
     for (let w = 0; w < 2; w++) {
       const points = [];
-      const segs = 90;
+      const segs = 140;
       for (let i = 0; i <= segs; i++) {
-        points.push(new THREE.Vector3(0, 0, -8.55 - w * 0.12));
+        points.push(new THREE.Vector3(0, 0, LAYER_CONFIG.pillar.z + 0.25 - w * 0.14));
       }
       const geo = new THREE.BufferGeometry().setFromPoints(points);
       const line = new THREE.Line(geo, wireMat);
       this.scene.add(line);
-      this.catenaryLines.push({ line, segs, offsetY: w === 0 ? 3.55 : 2.95, sag: w === 0 ? 0.55 : 0.14 });
+      this.catenaryLines.push({ line, segs, offsetY: w === 0 ? 3.55 : 2.95, sag: w === 0 ? 0.52 : 0.14 });
     }
   }
 
@@ -352,51 +369,50 @@ export class GondryScene {
     const bar = currentBeat / 4;
     const sec = getSectionInfo(bar);
 
-    // 1. Subtle train suspension sway & rhythmic track micro-vibration
+    // 1. Subtle train suspension sway & rhythmic kick micro-thump
     const beatFrac = currentBeat % 1;
-    const kickBump = sec.kick ? Math.exp(-beatFrac * 9.0) * 0.032 : 0.0;
-    const swayX = Math.sin(this.time * 1.4) * 0.035;
-    const swayY = Math.sin(this.time * 2.7) * 0.025 + Math.sin(this.time * 17.0) * 0.004 - kickBump;
-    this.camera.position.set(swayX, 0.15 + swayY, 0);
-    this.camera.rotation.z = Math.sin(this.time * 1.1) * 0.0045;
+    const kickBump = sec.kick ? Math.exp(-beatFrac * 10.0) * 0.036 : 0.0;
+    const swayX = Math.sin(this.time * 1.35) * 0.03;
+    const swayY = Math.sin(this.time * 2.5) * 0.022 + Math.sin(this.time * 16.0) * 0.0035 - kickBump;
+    this.camera.position.set(swayX, 0.25 + swayY, 0);
+    this.camera.rotation.y = -CAMERA_YAW + Math.sin(this.time * 0.7) * 0.004;
+    this.camera.rotation.z = Math.sin(this.time * 1.05) * 0.004;
 
-    // 2. Slow twilight sky drift
+    // 2. Seamless, ultra-slow sky drift (oscillates strictly within [0.04, 0.24] — zero seam ever!)
     if (this.skyMesh) {
-      this.textures.skyBackdrop.offset.x = (currentBeat * 0.0045) % 1;
+      this.textures.skyBackdrop.offset.x = 0.14 + 0.10 * Math.sin(currentBeat * 0.008);
     }
 
-    // 3. Scroll viaduct guardrail posts smoothly at foreground track speed
-    const railStep = 2.2;
-    const railSpan = this.viaductRails.length * railStep;
-    const railScroll = (currentBeat * LAYER_CONFIG.pillar.speed) % railStep;
+    // 3. Scroll viaduct guardrail posts smoothly at true physical train speed
+    const railStep = 2.8;
+    const railScroll = (currentBeat * TRAIN_SPEED) % railStep;
     for (let i = 0; i < this.viaductRails.length; i++) {
-      this.viaductRails[i].position.x = (i * railStep - railSpan / 2) - railScroll;
+      this.viaductRails[i].position.x = -16 + i * railStep - railScroll;
     }
 
-    // 4. Update swooping 3D catenary wires locked to pillar spacing (1 pillar per beat)
-    const spanLen = LAYER_CONFIG.pillar.speed; // 1 beat between pillars
+    // 4. Update 3D catenary wires locked to exact pillar playhead spacing
+    const pillarPlayheadX = -LAYER_CONFIG.pillar.z * TAN_YAW;
+    const spanLen = TRAIN_SPEED; // 1 beat between pillars
     for (const wire of this.catenaryLines) {
       const posAttr = wire.line.geometry.attributes.position;
       for (let i = 0; i <= wire.segs; i++) {
-        const x = -14 + (28 * i) / wire.segs;
-        // Phase along the span between consecutive pillars
-        const worldPhase = (x + currentBeat * spanLen) / spanLen;
-        const t = worldPhase - Math.floor(worldPhase); // 0..1 between two pillars
+        const x = -18 + (160 * i) / wire.segs;
+        const worldPhase = (x - pillarPlayheadX + currentBeat * spanLen) / spanLen;
+        const t = worldPhase - Math.floor(worldPhase);
         const sagY = -4.0 * wire.sag * t * (1.0 - t);
         posAttr.setXYZ(i, x, wire.offsetY + sagY, wire.line.geometry.attributes.position.getZ(i));
       }
       posAttr.needsUpdate = true;
     }
 
-    // 5. Reset pools before placing active scheduled events
+    // 5. Reset pools & place all visible events along the 3/4 viaduct corridor
     const used = { pillar: 0, streetlamp: 0, building1: 0, building2: 0, train: 0 };
     for (const key of Object.keys(this.pools)) {
       for (const obj of this.pools[key]) obj.visible = false;
     }
 
-    // Track nearest active sodium lamp & passing train for real-time normal relighting!
     let closestLampX = 0;
-    let closestLampDist = 999;
+    let closestLampBeatDist = 999;
     let trainLightX = 0;
     let trainFlash = 0;
 
@@ -409,70 +425,87 @@ export class GondryScene {
       const cfg = LAYER_CONFIG[ev.type];
       const beatDelta = ev.beat - currentBeat;
 
-      // Exact Michel Gondry sync: object crosses x = 0 at exact beatDelta = 0!
-      // Passing train moves right-to-left faster; all static city objects scroll right-to-left
-      const x = beatDelta * cfg.speed;
+      // Exact playhead center in 3/4 perspective: xPlayhead = -z * tan(CAMERA_YAW)
+      // When beatDelta === 0, this object crosses dead-center of the 9:16 train window!
+      const xPlayhead = -cfg.z * TAN_YAW;
+      const x = xPlayhead + beatDelta * cfg.speed;
 
-      // Cull far outside 9:16 frustum
-      if (Math.abs(x) > 48) continue;
+      // Frustum cull behind camera or far beyond horizon
+      if (beatDelta < -3.2 || beatDelta > 18.0) continue;
 
       const obj = pool[idx];
       used[ev.type]++;
       obj.visible = true;
 
+      // Photographic "playhead" pulse right as the object crosses center (beatDelta ≈ 0)
+      const hitPulse = Math.exp(-Math.pow(beatDelta * 4.5, 2));
+
       if (ev.type === 'pillar') {
         obj.position.set(x, cfg.y, cfg.z);
       } else if (ev.type === 'streetlamp') {
         obj.position.set(x, cfg.y, cfg.z);
-        if (Math.abs(x) < closestLampDist) {
-          closestLampDist = Math.abs(x);
-          closestLampX = x;
+        // Flare sodium lamp glow crisply right on the hi-hat hit!
+        const glow = obj.userData.glow;
+        if (glow) {
+          const s = 2.0 + hitPulse * 1.45;
+          glow.scale.set(s, s, 1);
+          glow.material.opacity = 0.65 + hitPulse * 0.35;
+        }
+        if (Math.abs(beatDelta) < closestLampBeatDist) {
+          closestLampBeatDist = Math.abs(beatDelta);
+          closestLampX = x - xPlayhead;
         }
       } else if (ev.type === 'train') {
         obj.position.set(x, cfg.y, cfg.z);
-        const proximity = Math.max(0, 1.0 - Math.abs(x) / 26.0);
+        const proximity = Math.max(0, 1.0 - Math.abs(beatDelta) / 1.4);
         if (proximity > trainFlash) {
           trainFlash = proximity;
           trainLightX = x;
         }
       } else if (ev.type === 'building1' || ev.type === 'building2') {
-        // Subtle pitch-mapped height & organic variation so repeated buildings feel like a real city
-        const pitchNorm = Math.max(0, Math.min(1, (ev.pitch - 52) / 24));
-        const scaleY = 0.88 + pitchNorm * 0.24;
-        const scaleX = 0.92 + ev.variant * 0.16;
-        const zJitter = (ev.variant - 0.5) * 4.5;
-        obj.scale.set(scaleX, scaleY, 1);
-        obj.position.set(x, cfg.y + (scaleY - 1) * 5.2, cfg.z + zJitter);
+        // Pitch-mapped silhouette height so higher notes = taller buildings on the musical staff!
+        const pitchNorm = Math.max(0, Math.min(1, (ev.pitch - 52) / 22));
+        const scaleY = 0.86 + pitchNorm * 0.28;
+        const scaleX = 0.94 + ev.variant * 0.12;
+        const zOffset = (ev.variant - 0.5) * 3.0;
+        const zFinal = cfg.z + zOffset;
+        // Re-center xPlayhead for zFinal so beatDelta = 0 is still dead-center!
+        const xFinal = -zFinal * TAN_YAW + beatDelta * cfg.speed;
 
-        // Update custom building shader uniforms (depth + normals relighting + beat window glow)
+        obj.scale.set(scaleX, scaleY, 1);
+        obj.position.set(xFinal, cfg.y + (scaleY - 1) * 4.6, zFinal);
+
+        // Update custom Nano Banana 3 depth + normal relighting shader
         const mat = obj.material;
-        mat.uniforms.uFlipX.value = ev.variant > 0.52 ? 1.0 : 0.0;
-        const triggerGlow = Math.exp(-Math.pow(beatDelta * 3.8, 2));
-        mat.uniforms.uBeatGlow.value = triggerGlow * ev.velocity;
-        mat.uniforms.uFogAmount.value = 0.16 + Math.abs(zJitter) * 0.025 + (1.0 - sec.intensity) * 0.08;
-        // Subtle warm/cool architectural tint variety
-        const warmShift = 0.92 + ev.variant * 0.14;
-        mat.uniforms.uTint.value.setRGB(warmShift, 0.96, 1.06 - ev.variant * 0.12);
+        mat.uniforms.uFlipX.value = ev.variant > 0.5 ? 1.0 : 0.0;
+        // Lit windows glow warmly right on the exact pluck/synth trigger!
+        mat.uniforms.uBeatGlow.value = hitPulse * (0.95 + ev.velocity * 0.45);
+        // Atmospheric perspective haze increases naturally with distance along the 3/4 corridor
+        const distFog = THREE.MathUtils.clamp(beatDelta * 0.028, 0.0, 0.48);
+        mat.uniforms.uFogAmount.value = 0.14 + distFog;
+        const warmShift = 0.94 + ev.variant * 0.12;
+        mat.uniforms.uTint.value.setRGB(warmShift, 0.97, 1.05 - ev.variant * 0.1);
       }
     }
 
-    // 6. Push real-time sodium lamp & passing-train lights to all visible buildings
-    const lampIntensity = Math.max(0.25, 1.15 - closestLampDist * 0.08);
+    // 6. Push real-time sodium lamp & passing-train lights to visible buildings
+    const lampIntensity = Math.max(0.25, 1.25 - closestLampBeatDist * 0.65);
+    const lampPlayheadX = -LAYER_CONFIG.streetlamp.z * TAN_YAW;
     for (const key of ['building1', 'building2']) {
       for (let i = 0; i < used[key]; i++) {
         const u = this.pools[key][i].material.uniforms;
-        u.uLampLightPos.value.set(closestLampX, 2.2, LAYER_CONFIG.streetlamp.z);
+        u.uLampLightPos.value.set(lampPlayheadX + closestLampX, 2.0, LAYER_CONFIG.streetlamp.z);
         u.uLampLightIntensity.value = lampIntensity;
         u.uTrainLightPos.value.set(trainLightX, -1.0, LAYER_CONFIG.train.z);
-        u.uTrainLightIntensity.value = trainFlash * 1.4;
+        u.uTrainLightIntensity.value = trainFlash * 1.6;
       }
     }
 
-    // 7. Update camera-locked Train Window Frame Normal Relighting & Glass Reflection
+    // 7. Update Train Window Frame Normal Relighting & Glass Reflection
     if (this.windowMat) {
       this.windowMat.uniforms.uTime.value = this.time;
-      this.windowMat.uniforms.uLightX.value = THREE.MathUtils.clamp(closestLampX / 8.0, -1.5, 1.5);
-      this.windowMat.uniforms.uLightIntensity.value = lampIntensity * 0.85;
+      this.windowMat.uniforms.uLightX.value = THREE.MathUtils.clamp(closestLampX / 6.5, -1.5, 1.5);
+      this.windowMat.uniforms.uLightIntensity.value = lampIntensity * 0.9;
       this.windowMat.uniforms.uTrainFlash.value = trainFlash;
       this.windowMat.uniforms.uSway.value.set(swayX * 4.0, swayY * 4.0);
     }

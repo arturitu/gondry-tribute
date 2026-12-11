@@ -39,6 +39,11 @@ async function startExperience() {
   }
 }
 
+const inspiredLink = document.getElementById('inspired-link');
+if (inspiredLink) {
+  inspiredLink.addEventListener('click', (e) => e.stopPropagation());
+}
+
 overlay.addEventListener('click', startExperience);
 overlay.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') {
@@ -76,17 +81,17 @@ function animate(now) {
 
   if (!scene.ready) return;
 
-  // Before pressing Play, gently glide at slow cinematic preview speed so the window looks alive immediately
+  // Before pressing Play, gently glide through a rich cityscape preview
   let beat;
   if (!started) {
-    idleBeat += dt * 0.45;
-    beat = 16.0 + (idleBeat % 8.0);
+    idleBeat += dt * 0.42;
+    beat = 48.0 + (idleBeat % 16.0);
   } else {
     beat = audio.getCurrentBeat();
   }
 
   const events = audio.isPlaying
-    ? audio.getVisibleEvents(4, 14)
+    ? audio.getVisibleEvents(4, 18)
     : getPreviewEvents(beat);
 
   scene.update(dt, beat, events);
@@ -96,7 +101,7 @@ function animate(now) {
 import { getStepEvents, STEPS_PER_BEAT } from './music.js';
 function getPreviewEvents(beat) {
   const minStep = Math.max(0, Math.floor((beat - 4) * STEPS_PER_BEAT));
-  const maxStep = Math.ceil((beat + 14) * STEPS_PER_BEAT);
+  const maxStep = Math.ceil((beat + 18) * STEPS_PER_BEAT);
   const list = [];
   for (let s = minStep; s <= maxStep; s++) {
     const stepEvents = getStepEvents(s);

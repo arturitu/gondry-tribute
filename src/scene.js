@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=9';
-import { getSectionInfo } from './music.js?v=9';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=10';
+import { getSectionInfo } from './music.js?v=10';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -19,18 +19,18 @@ const LAYER_CONFIG = {
   building2:  { z: -40.5, speed: TRAIN_SPEED, width: 8.4,  height: 15.0, y: -0.25 },
 };
 
-// Procedural weathered dusk concrete texture for 3D building side walls (zero flat-slab look)
+// Procedural weathered dusk concrete texture for 3D building side walls (fades smoothly to #0a0d16 at base)
 function createConcreteSideTexture() {
   const w = 128, h = 256;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d');
-  // Base dusk slate-concrete vertical gradient (slightly lighter near sky, darker at street level)
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0.0, '#3a3d49');
-  g.addColorStop(0.55, '#2b2d37');
-  g.addColorStop(1.0, '#181a22');
+  g.addColorStop(0.55, '#252833');
+  g.addColorStop(0.82, '#11141e');
+  g.addColorStop(1.0, '#0a0d16');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 

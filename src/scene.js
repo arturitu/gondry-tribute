@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=5';
-import { getSectionInfo } from './music.js?v=5';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=6';
+import { getSectionInfo } from './music.js?v=6';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -428,7 +428,7 @@ export class GondryScene {
     const w = parent.clientWidth || 360;
     const h = parent.clientHeight || 640;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    this.camera.aspect = 9 / 16;
     this.camera.updateProjectionMatrix();
   }
 

@@ -1,5 +1,5 @@
-import { GondryScene } from './scene.js?v=5';
-import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=5';
+import { GondryScene } from './scene.js?v=6';
+import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=6';
 
 const canvas = document.getElementById('webgl');
 const overlay = document.getElementById('overlay');
@@ -116,6 +116,9 @@ window.addEventListener('pagehide', () => {
 });
 
 window.addEventListener('resize', () => scene.resize());
+if ('ResizeObserver' in window) {
+  new ResizeObserver(() => scene.resize()).observe(document.getElementById('viewport'));
+}
 
 function animate(now) {
   requestAnimationFrame(animate);

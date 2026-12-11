@@ -111,36 +111,36 @@ export function createBuildingMaterial({ colorMap, depthMap, normalMap }) {
         float cyanNeon = smoothstep(0.55, 0.85, albedo.b) * smoothstep(0.45, 0.78, albedo.g) * (1.0 - smoothstep(0.35, 0.65, albedo.r));
         float emissiveMask = clamp(warmWindow + cyanNeon * 1.4, 0.0, 1.0);
 
-        // Base twilight ambient (cool dusk sky from above + warm city bounce from below)
-        vec3 skyAmbient = mix(vec3(0.36, 0.27, 0.24), vec3(0.42, 0.50, 0.72), N.y * 0.5 + 0.5);
+        // Base twilight ambient preserving Nano Banana 3's true blue-hour film exposure
+        vec3 skyAmbient = mix(vec3(0.76, 0.68, 0.64), vec3(0.84, 0.90, 1.06), N.y * 0.5 + 0.5);
         vec3 duskSunDir = normalize(vec3(-0.45, 0.38, 0.80));
         float duskDiff = max(dot(N, duskSunDir), 0.0);
-        vec3 lighting = skyAmbient * 0.78 + vec3(0.55, 0.40, 0.34) * duskDiff * 0.42;
+        vec3 lighting = skyAmbient * 0.84 + vec3(0.45, 0.36, 0.30) * duskDiff * 0.38;
 
         // Dynamic sodium streetlamp relighting using real 3D normals
         vec3 toLamp = uLampLightPos - vWorldPos;
         float lampDist = length(toLamp);
         vec3 lampDir = toLamp / max(lampDist, 0.001);
-        float lampAtten = 1.0 / (1.0 + 0.012 * lampDist * lampDist);
+        float lampAtten = 1.0 / (1.0 + 0.008 * lampDist * lampDist);
         float lampDiff = max(dot(N, lampDir), 0.0);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         vec3 halfLamp = normalize(lampDir + viewDir);
-        float lampSpec = pow(max(dot(N, halfLamp), 0.0), 22.0) * 0.35;
-        lighting += vec3(1.0, 0.62, 0.24) * (lampDiff * 1.35 + lampSpec) * lampAtten * uLampLightIntensity;
+        float lampSpec = pow(max(dot(N, halfLamp), 0.0), 22.0) * 0.38;
+        lighting += vec3(1.0, 0.64, 0.26) * (lampDiff * 1.15 + lampSpec) * lampAtten * uLampLightIntensity;
 
         // Dynamic passing-train golden glow sweeping across facades
         if (uTrainLightIntensity > 0.01) {
           vec3 toTrain = uTrainLightPos - vWorldPos;
           float tDist = length(toTrain);
           vec3 tDir = toTrain / max(tDist, 0.001);
-          float tAtten = 1.0 / (1.0 + 0.009 * tDist * tDist);
+          float tAtten = 1.0 / (1.0 + 0.007 * tDist * tDist);
           float tDiff = max(dot(N, tDir), 0.0);
-          lighting += vec3(1.0, 0.76, 0.42) * tDiff * 1.8 * tAtten * uTrainLightIntensity;
+          lighting += vec3(1.0, 0.78, 0.44) * tDiff * 1.45 * tAtten * uTrainLightIntensity;
         }
 
         // Compose shaded facade + emissive lit windows (pulsing subtly on its musical beat)
         vec3 litColor = albedo * lighting;
-        vec3 emissiveColor = albedo * (1.35 + uBeatGlow * 0.65);
+        vec3 emissiveColor = albedo * (1.28 + uBeatGlow * 0.58);
         vec3 finalCol = mix(litColor, emissiveColor, emissiveMask * 0.85);
 
         // Subtle atmospheric blue-hour haze
@@ -255,24 +255,24 @@ export function createWindowMaterial({ frameMap, normalMap }) {
       }
 
       void main() {
-        vec3 rawFrame = texture2D(uFrameMap, vUv).rgb;
+        // Flip window frame horizontally so its natural camera angle matches the 3/4 right-vanishing viaduct
+        vec2 fUv = vec2(1.0 - vUv.x, vUv.y);
+        vec3 rawFrame = texture2D(uFrameMap, fUv).rgb;
         vec4 keyed = keyAndDespill(rawFrame, 0.14, 0.30);
 
-        float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.038;
+        float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.036;
 
         // Inside the window glass opening (where chroma green was punched out)
         if (keyed.a < 0.08) {
-          // Subtle interior cabin fluorescent strip reflection (inspired by style_frame.jpg)
+          // Subtle interior cabin fluorescent strip reflection mirrored to match cabin angle
           vec2 gUv = vUv + uSway * 0.015;
-          float diag = (gUv.y - 0.72) + (gUv.x - 0.5) * 0.42;
+          float diag = (gUv.y - 0.72) - (gUv.x - 0.5) * 0.42;
           float strip = exp(-abs(diag) * 26.0) * smoothstep(0.08, 0.22, gUv.x) * (1.0 - smoothstep(0.75, 0.92, gUv.x));
-          // Segmented ceiling light panels
           float panels = smoothstep(0.12, 0.25, abs(sin(gUv.x * 16.5)));
-          float reflection = strip * panels * (0.095 + uTrainFlash * 0.04);
+          float reflection = strip * panels * (0.09 + uTrainFlash * 0.04);
 
-          // Faint upper-right glass haze/smudge + subtle edge vignette
           float edgeDist = length((vUv - vec2(0.5, 0.5)) * vec2(1.25, 0.95));
-          float dust = smoothstep(0.45, 0.85, edgeDist) * 0.075;
+          float dust = smoothstep(0.45, 0.85, edgeDist) * 0.07;
 
           vec3 glassTint = vec3(0.76, 0.85, 1.0) * reflection + vec3(0.18, 0.22, 0.30) * dust + vec3(grain * 0.45);
           float glassAlpha = clamp(reflection * 1.15 + dust * 0.75, 0.0, 0.24);
@@ -281,9 +281,10 @@ export function createWindowMaterial({ frameMap, normalMap }) {
         }
 
         // Train interior metallic frame, rubber gasket, and handrail:
-        // Relight dynamically using Nano Banana 3 camera-space normal map!
-        vec3 nSample = texture2D(uNormalMap, vUv).rgb;
+        // Relight dynamically using flipped Nano Banana 3 camera-space normal map
+        vec3 nSample = texture2D(uNormalMap, fUv).rgb;
         vec3 N = normalize(nSample * 2.0 - 1.0);
+        N.x = -N.x;
 
         // Moving warm exterior sodium light sweeping across the window bevel & handrail
         vec3 lampDir = normalize(vec3(uLightX - (vUv.x - 0.5) * 2.0, 0.35 - (vUv.y - 0.5), 0.75));
@@ -295,10 +296,10 @@ export function createWindowMaterial({ frameMap, normalMap }) {
         float skyDiff = max(dot(N, skyDir), 0.0);
 
         // Passing oncoming train golden strobe wash across the cabin
-        vec3 trainLight = vec3(1.0, 0.76, 0.38) * (0.45 + lampDiff * 0.85 + lampSpec * 0.6) * uTrainFlash * 0.85;
+        vec3 trainLight = vec3(1.0, 0.76, 0.38) * (0.45 + lampDiff * 0.85 + lampSpec * 0.6) * uTrainFlash * 0.9;
 
         vec3 base = keyed.rgb;
-        vec3 relit = base * (0.76 + skyDiff * 0.28)
+        vec3 relit = base * (0.78 + skyDiff * 0.28)
           + base * vec3(1.0, 0.66, 0.30) * (lampDiff * 0.55 + lampSpec * 0.45) * uLightIntensity
           + vec3(1.0, 0.74, 0.42) * lampSpec * 0.24 * uLightIntensity
           + base * trainLight

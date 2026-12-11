@@ -1,5 +1,5 @@
-import { GondryScene } from './scene.js?v=2';
-import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=2';
+import { GondryScene } from './scene.js?v=3';
+import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=3';
 
 const canvas = document.getElementById('webgl');
 const overlay = document.getElementById('overlay');
@@ -91,7 +91,7 @@ function animate(now) {
   }
 
   const events = audio.isPlaying
-    ? audio.getVisibleEvents(4, 18)
+    ? audio.getVisibleEvents(7, 18)
     : getPreviewEvents(beat);
 
   scene.update(dt, beat, events);
@@ -99,7 +99,7 @@ function animate(now) {
 
 // Helper for pre-play atmospheric preview before AudioContext starts
 function getPreviewEvents(beat) {
-  const minStep = Math.max(0, Math.floor((beat - 4) * STEPS_PER_BEAT));
+  const minStep = Math.max(0, Math.floor((beat - 7) * STEPS_PER_BEAT));
   const maxStep = Math.ceil((beat + 18) * STEPS_PER_BEAT);
   const list = [];
   for (let s = minStep; s <= maxStep; s++) {

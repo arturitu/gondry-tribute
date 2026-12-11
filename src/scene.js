@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=2';
-import { getSectionInfo } from './music.js?v=2';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=3';
+import { getSectionInfo } from './music.js?v=3';
 
-// 3/4 forward perspective angle (matches style_frame.jpg!)
+// 3/4 forward perspective angle (window frame is mirrored horizontally to match 100%!)
 // Looking 35° ahead along the elevated viaduct (+X) so you see 2–3 bars of musical
-// architecture approaching from the distance like a living musical score in 9:16!
+// architecture approaching from the distance like a living musical score in 9:16.
 const CAMERA_YAW = 0.61; // radians (~35°)
 const TAN_YAW = Math.tan(CAMERA_YAW);
 
@@ -15,9 +15,9 @@ const TRAIN_SPEED = 9.0; // world units per beat
 const LAYER_CONFIG = {
   pillar:     { z: -12.0, speed: TRAIN_SPEED, width: 4.2,  height: 8.4,  y: -0.35 },
   streetlamp: { z: -15.5, speed: TRAIN_SPEED, width: 3.5,  height: 6.8,  y: -0.45 },
-  train:      { z: -19.0, speed: 21.0,        width: 17.5, height: 9.8,  y: -1.35 }, // opposite-direction express
-  building1:  { z: -42.0, speed: TRAIN_SPEED, width: 7.4,  height: 13.2, y: -0.85 },
-  building2:  { z: -48.0, speed: TRAIN_SPEED, width: 8.4,  height: 15.0, y: -0.35 },
+  train:      { z: -18.5, speed: 13.5,        width: 15.8, height: 8.9,  y: -1.35 }, // longer 6-carriage ~4s crossing!
+  building1:  { z: -35.5, speed: TRAIN_SPEED, width: 7.4,  height: 13.2, y: -0.75 },
+  building2:  { z: -40.5, speed: TRAIN_SPEED, width: 8.4,  height: 15.0, y: -0.25 },
 };
 
 function createLampGlowTexture() {
@@ -291,17 +291,17 @@ export class GondryScene {
       return new THREE.Mesh(b2Geo, mat);
     });
 
-    // Pool: Passing Elevated Metro Train (3 coupled carriages)
+    // Pool: Passing Elevated Metro Train (6 coupled carriages for a majestic ~4s musical crossing!)
     const trainGeo = new THREE.PlaneGeometry(LAYER_CONFIG.train.width, LAYER_CONFIG.train.height);
     const trainMat = createCutoutMaterial({
       colorMap: this.textures.passingTrain,
       emissiveBoost: 0.95,
-      motionBlur: 0.007,
-      fogAmount: 0.06,
+      motionBlur: 0.0055,
+      fogAmount: 0.05,
     });
     this.pools.train = this._makePool(3, () => {
       const group = new THREE.Group();
-      for (let c = -1; c <= 1; c++) {
+      for (let c = -2.5; c <= 2.5; c += 1) {
         const car = new THREE.Mesh(trainGeo, trainMat);
         car.position.x = c * (LAYER_CONFIG.train.width * 0.94);
         group.add(car);
@@ -322,23 +322,23 @@ export class GondryScene {
   }
 
   _buildCatenaryWires() {
-    // 2 overhead railway catenary wires stretching far down the 3/4 viaduct (+X)
+    // 2 taut, rigid overhead steel catenary wires receding cleanly into the 3/4 horizon (no artificial bounce!)
     const wireMat = new THREE.LineBasicMaterial({
-      color: 0x161a24,
+      color: 0x141822,
       transparent: true,
-      opacity: 0.76,
+      opacity: 0.72,
     });
 
-    for (let w = 0; w < 2; w++) {
-      const points = [];
-      const segs = 140;
-      for (let i = 0; i <= segs; i++) {
-        points.push(new THREE.Vector3(0, 0, LAYER_CONFIG.pillar.z + 0.25 - w * 0.14));
-      }
-      const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const heights = [3.35, 2.78];
+    for (let w = 0; w < heights.length; w++) {
+      const z = LAYER_CONFIG.pillar.z + 0.22 - w * 0.14;
+      const geo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-24, heights[w], z),
+        new THREE.Vector3(185, heights[w], z),
+      ]);
       const line = new THREE.Line(geo, wireMat);
       this.scene.add(line);
-      this.catenaryLines.push({ line, segs, offsetY: w === 0 ? 3.55 : 2.95, sag: w === 0 ? 0.52 : 0.14 });
+      this.catenaryLines.push({ line });
     }
   }
 
@@ -390,22 +390,7 @@ export class GondryScene {
       this.viaductRails[i].position.x = -16 + i * railStep - railScroll;
     }
 
-    // 4. Update 3D catenary wires locked to exact pillar playhead spacing
-    const pillarPlayheadX = -LAYER_CONFIG.pillar.z * TAN_YAW;
-    const spanLen = TRAIN_SPEED; // 1 beat between pillars
-    for (const wire of this.catenaryLines) {
-      const posAttr = wire.line.geometry.attributes.position;
-      for (let i = 0; i <= wire.segs; i++) {
-        const x = -18 + (160 * i) / wire.segs;
-        const worldPhase = (x - pillarPlayheadX + currentBeat * spanLen) / spanLen;
-        const t = worldPhase - Math.floor(worldPhase);
-        const sagY = -4.0 * wire.sag * t * (1.0 - t);
-        posAttr.setXYZ(i, x, wire.offsetY + sagY, wire.line.geometry.attributes.position.getZ(i));
-      }
-      posAttr.needsUpdate = true;
-    }
-
-    // 5. Reset pools & place all visible events along the 3/4 viaduct corridor
+    // 4. Reset pools & place all visible events along the 3/4 viaduct corridor
     const used = { pillar: 0, streetlamp: 0, building1: 0, building2: 0, train: 0 };
     for (const key of Object.keys(this.pools)) {
       for (const obj of this.pools[key]) obj.visible = false;
@@ -430,8 +415,9 @@ export class GondryScene {
       const xPlayhead = -cfg.z * TAN_YAW;
       const x = xPlayhead + beatDelta * cfg.speed;
 
-      // Frustum cull behind camera or far beyond horizon
-      if (beatDelta < -3.2 || beatDelta > 18.0) continue;
+      // Frustum cull behind camera or far beyond horizon (keep 6-carriage train visible longer!)
+      const minBeat = ev.type === 'train' ? -6.0 : -3.2;
+      if (beatDelta < minBeat || beatDelta > 18.0) continue;
 
       const obj = pool[idx];
       used[ev.type]++;
@@ -457,7 +443,10 @@ export class GondryScene {
         }
       } else if (ev.type === 'train') {
         obj.position.set(x, cfg.y, cfg.z);
-        const proximity = Math.max(0, 1.0 - Math.abs(beatDelta) / 1.4);
+        const env = Math.max(0, 1.0 - Math.abs(beatDelta) / 3.2);
+        // Subtle rhythmic golden window pulse matching the 8th-note musical carriage swell
+        const carriagePulse = 0.68 + 0.32 * Math.sin(currentBeat * Math.PI * 4.0);
+        const proximity = env * carriagePulse;
         if (proximity > trainFlash) {
           trainFlash = proximity;
           trainLightX = x;

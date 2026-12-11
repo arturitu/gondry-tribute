@@ -355,7 +355,7 @@ export class StarGuitarAudio {
       } else if (ev.type === 'building2') {
         this._playNeonSynth(time, midiToFreq(ev.pitch), ev.velocity, 0.28 - ev.variant * 0.56);
       } else if (ev.type === 'train') {
-        this._playPassingTrain(time);
+        this._playPassingTrain(time, harmony.chord);
       }
     }
   }
@@ -557,34 +557,73 @@ export class StarGuitarAudio {
     });
   }
 
-  _playPassingTrain(time) {
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    src.loop = true;
+  // Musically integrated 2-bar passing train: tempo-locked gated harmonic swell + subtle filtered air sweep
+  _playPassingTrain(time, chordMidis) {
+    const leadIn = SECONDS_PER_BEAT * 2.2;
+    const tailOut = SECONDS_PER_BEAT * 2.6;
+    const startAt = Math.max(this.ctx.currentTime, time - leadIn);
+    const endAt = time + tailOut;
+    const totalDur = endAt - startAt;
 
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 1.6;
-    bp.frequency.setValueAtTime(220, Math.max(this.ctx.currentTime, time - 0.35));
-    bp.frequency.exponentialRampToValueAtTime(1450, time);
-    bp.frequency.exponentialRampToValueAtTime(180, time + 0.78);
+    // 1. Harmonic synth chord swell swept smoothly with a resonant lowpass/bandpass filter
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.9;
+    filter.frequency.setValueAtTime(260, startAt);
+    filter.frequency.exponentialRampToValueAtTime(2100, time);
+    filter.frequency.exponentialRampToValueAtTime(220, endAt);
 
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, Math.max(this.ctx.currentTime, time - 0.35));
-    gain.gain.linearRampToValueAtTime(0.32, time);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.82);
+    // 2. Rhythmic 16th-note carriage-window pulse (LFO tremolo locked to BPM!)
+    const gate = this.ctx.createGain();
+    gate.gain.setValueAtTime(0.62, startAt);
+    const lfo = this.ctx.createOscillator();
+    const lfoDepth = this.ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.value = (BPM / 60) * 2.0; // 8th-note rhythmic carriage pulse
+    lfoDepth.gain.value = 0.34;
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(gate.gain);
 
+    // 3. Smooth overall bell-curve envelope peaking right as the train crosses center
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startAt);
+    env.gain.linearRampToValueAtTime(0.11, time);
+    env.gain.exponentialRampToValueAtTime(0.0001, endAt);
+
+    // 4. Slow stereo sweep from right (+0.85) to left (-0.85) matching the 6 carriages
     const pan = this.ctx.createStereoPanner();
-    pan.pan.setValueAtTime(0.85, Math.max(this.ctx.currentTime, time - 0.35));
-    pan.pan.linearRampToValueAtTime(-0.85, time + 0.78);
+    pan.pan.setValueAtTime(0.85, startAt);
+    pan.pan.linearRampToValueAtTime(-0.85, endAt);
 
-    src.connect(bp);
-    bp.connect(gain);
-    gain.connect(pan);
+    filter.connect(gate);
+    gate.connect(env);
+    env.connect(pan);
     pan.connect(this.compressor);
+    pan.connect(this.delayInput);
 
-    const startAt = Math.max(this.ctx.currentTime, time - 0.35);
-    src.start(startAt);
-    src.stop(time + 0.86);
+    // Warm harmonic chord voices (octave up shimmer so it blends like a Chemical Brothers riser!)
+    const notes = chordMidis && chordMidis.length ? chordMidis.slice(0, 4) : [57, 60, 64, 67];
+    notes.forEach((m, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(midiToFreq(m + 12) * (1 + (i - 1.5) * 0.002), startAt);
+      osc.connect(filter);
+      osc.start(startAt);
+      osc.stop(endAt + 0.05);
+    });
+
+    // Subtle airy rail texture tucked underneath the chord (never harsh SFX)
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    noise.loop = true;
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.value = 0.24;
+    noise.connect(noiseGain);
+    noiseGain.connect(filter);
+
+    lfo.start(startAt);
+    lfo.stop(endAt + 0.05);
+    noise.start(startAt);
+    noise.stop(startAt + totalDur + 0.05);
   }
 }

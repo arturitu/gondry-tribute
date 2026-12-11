@@ -246,6 +246,7 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
       uTrainFlash: { value: 0.0 },
       uLightning: { value: 0.0 },
       uKickBump: { value: 0.0 },
+      uCoolCabin: { value: 0.0 },
       uSway: { value: new THREE.Vector2(0, 0) },
     },
     vertexShader: /* glsl */ `
@@ -265,6 +266,7 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
       uniform float uTrainFlash;
       uniform float uLightning;
       uniform float uKickBump;
+      uniform float uCoolCabin;
       uniform vec2 uSway;
 
       varying vec2 vUv;
@@ -463,12 +465,27 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         vec3 boltLight  = vec3(0.76, 0.88, 1.0) * (0.32 + skyDiff * 1.15 + lampSpec * 0.48) * uLightning * 1.0;
 
         vec3 base = keyed.rgb;
-        vec3 relit = base * (0.78 + skyDiff * 0.26)
+
+        // Classic warm cabin (Window A)
+        vec3 warmRelit = base * (0.78 + skyDiff * 0.26)
           + base * vec3(1.0, 0.72, 0.42) * (lampDiff * 0.36 + lampSpec * 0.30) * uLightIntensity
           + vec3(1.0, 0.80, 0.56) * lampSpec * 0.16 * uLightIntensity
           + base * trainLight
-          + base * boltLight
-          + vec3(grain);
+          + base * boltLight;
+
+        // Cool white fluorescent metro interior (Window B) contrasting with warm sunset outside!
+        vec3 coolBase = vec3(dot(base, vec3(0.28, 0.58, 0.14))) * vec3(0.90, 0.95, 1.04);
+        coolBase = mix(base * vec3(0.84, 0.94, 1.08), coolBase, 0.48);
+        vec3 cabinDir = normalize(vec3(0.0, 0.90, 0.44)); // overhead fluorescent ceiling tube
+        float cabinDiff = max(dot(N, cabinDir), 0.0);
+        float cabinSpec = pow(max(dot(N, normalize(cabinDir + vec3(0.0, 0.0, 1.0))), 0.0), 26.0);
+        vec3 coolRelit = coolBase * (0.74 + cabinDiff * 0.42 + skyDiff * 0.14)
+          + vec3(0.86, 0.93, 1.0) * cabinSpec * 0.24
+          + coolBase * vec3(1.0, 0.76, 0.48) * (lampDiff * 0.22 + lampSpec * 0.20) * uLightIntensity
+          + coolBase * trainLight * 0.72
+          + coolBase * boltLight;
+
+        vec3 relit = mix(warmRelit, coolRelit, uCoolCabin) + vec3(grain);
 
         vec3 finalOut = mix(glassView, clamp(relit, 0.0, 1.0), keyed.a);
         gl_FragColor = vec4(finalOut, 1.0);

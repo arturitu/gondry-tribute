@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=16';
-import { getSectionInfo } from './music.js?v=16';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=17';
+import { getSectionInfo } from './music.js?v=17';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -50,6 +50,93 @@ function createConcreteSideTexture() {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Seamless dark low-rise European/Parisian distant rooftop skyline (NO skyscrapers: low blocks, chimneys, antennas)
+function createLowRiseSkylineTexture() {
+  const w = 1024, h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  let s = 48271;
+  const rand = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  // Layer 1 (farther misty rooftop ridge — slightly lighter blue-grey twilight haze)
+  ctx.fillStyle = '#151926';
+  let x = 0;
+  while (x < w) {
+    const bw = 22 + Math.floor(rand() * 38);
+    const bh = 68 + Math.floor(rand() * 44);
+    const topY = h - bh;
+    ctx.fillRect(x, topY, bw + 1, bh);
+    // Occasional gentle pitched roof or chimney silhouette
+    if (rand() > 0.55) {
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x + bw * 0.18, topY - 8);
+      ctx.lineTo(x + bw * 0.82, topY - 8);
+      ctx.lineTo(x + bw, topY);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (rand() > 0.6) {
+      ctx.fillRect(x + 4 + rand() * (bw - 10), topY - 11 - rand() * 8, 3, 12);
+    }
+    x += bw;
+  }
+
+  // Layer 2 (closer dark low-rise blocks + tiny chimneys/antennas + subtle pinpoint distant lights)
+  const grad = ctx.createLinearGradient(0, h - 105, 0, h);
+  grad.addColorStop(0.0, '#0e111c');
+  grad.addColorStop(0.65, '#080a12');
+  grad.addColorStop(1.0, '#06080f');
+  ctx.fillStyle = grad;
+
+  x = 0;
+  while (x < w) {
+    const bw = 26 + Math.floor(rand() * 46);
+    const bh = 52 + Math.floor(rand() * 42);
+    const topY = h - bh;
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, topY, bw + 1, bh);
+
+    // Small rooftop mechanical box / chimney / TV antenna
+    if (rand() > 0.45) {
+      const chW = 4 + Math.floor(rand() * 6);
+      const chH = 6 + Math.floor(rand() * 10);
+      ctx.fillRect(x + 3 + rand() * (bw - 10), topY - chH, chW, chH);
+    }
+    if (rand() > 0.72) {
+      const ax = x + 6 + rand() * (bw - 12);
+      ctx.fillRect(ax, topY - 18, 1, 18);
+      ctx.fillRect(ax - 3, topY - 14, 7, 1);
+    }
+
+    // Occasional tiny distant warm amber window pinholes
+    for (let row = topY + 9; row < h - 24; row += 10) {
+      for (let col = x + 5; col < x + bw - 6; col += 8) {
+        if (rand() > 0.91) {
+          ctx.fillStyle = rand() > 0.25 ? 'rgba(255, 194, 122, 0.34)' : 'rgba(185, 210, 240, 0.22)';
+          ctx.fillRect(col, row, 2, 3);
+        }
+      }
+    }
+    x += bw;
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
   tex.needsUpdate = true;
   return tex;
 }
@@ -202,6 +289,24 @@ export class GondryScene {
     );
     this.skyMesh.rotation.y = -CAMERA_YAW;
     this.scene.add(this.skyMesh);
+
+    // Subtle dark low-rise Parisian rooftop silhouette breaking up the flat horizon line behind the buildings
+    const skylineTex = createLowRiseSkylineTexture();
+    const skyLineGeo = new THREE.PlaneGeometry(210, 28);
+    const skyLineMat = new THREE.MeshBasicMaterial({
+      map: skylineTex,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.skylineMesh = new THREE.Mesh(skyLineGeo, skyLineMat);
+    const sDist = 112;
+    this.skylineMesh.position.set(
+      Math.sin(CAMERA_YAW) * sDist,
+      -6.2,
+      -Math.cos(CAMERA_YAW) * sDist
+    );
+    this.skylineMesh.rotation.y = -CAMERA_YAW;
+    this.scene.add(this.skylineMesh);
   }
 
   _buildLightningBolt() {
@@ -496,6 +601,7 @@ export class GondryScene {
     const isAlt = variant === 'alt';
     this.windowMat.uniforms.uFrameMap.value = isAlt ? this.textures.windowFrameAlt : this.textures.windowFrame;
     this.windowMat.uniforms.uNormalMap.value = isAlt ? this.textures.windowNormalsAlt : this.textures.windowNormals;
+    this.windowMat.uniforms.uCoolCabin.value = isAlt ? 1.0 : 0.0;
   }
 
   resize() {
@@ -526,9 +632,12 @@ export class GondryScene {
     this.camera.rotation.y = -CAMERA_YAW + Math.sin(this.time * 0.7) * 0.004;
     this.camera.rotation.z = Math.sin(this.time * 1.05) * 0.004;
 
-    // 2. Seamless, ultra-slow sky drift (oscillates strictly within [0.04, 0.24] — zero seam ever!)
+    // 2. Seamless, ultra-slow sky drift + slow distant low-rise skyline parallax
     if (this.skyMesh) {
       this.textures.skyBackdrop.offset.x = 0.14 + 0.10 * Math.sin(currentBeat * 0.008);
+    }
+    if (this.skylineMesh) {
+      this.skylineMesh.material.map.offset.x = (currentBeat * 0.022) % 1;
     }
 
     // 3. Scroll viaduct guardrail posts smoothly at true physical train speed

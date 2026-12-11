@@ -133,21 +133,23 @@ body {
 }
 
 .inspired-link {
-  margin-top: 8px;
-  font-size: 9px;
-  letter-spacing: 0.22em;
-  text-indent: 0.22em;
-  color: rgba(220, 230, 248, 0.56);
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom, 22px));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.72);
   text-decoration: none;
-  border-bottom: 1px solid rgba(220, 230, 248, 0.22);
-  padding-bottom: 3px;
-  transition: color 0.25s ease, border-color 0.25s ease;
+  padding: 6px 10px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+  transition: color 0.25s ease, opacity 0.25s ease;
 }
 
 .inspired-link:hover,
 .inspired-link:focus-visible {
-  color: rgba(255, 224, 178, 0.92);
-  border-color: rgba(255, 224, 178, 0.65);
+  color: #ffffff;
 }
 
 #audio-toggle {

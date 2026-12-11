@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js';
-import { getSectionInfo } from './music.js';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=2';
+import { getSectionInfo } from './music.js?v=2';
 
 // 3/4 forward perspective angle (matches style_frame.jpg!)
-// Looking 32° ahead along the elevated viaduct (+X) so you see 2–3 bars of musical
+// Looking 35° ahead along the elevated viaduct (+X) so you see 2–3 bars of musical
 // architecture approaching from the distance like a living musical score in 9:16!
-const CAMERA_YAW = 0.56; // radians (~32°)
+const CAMERA_YAW = 0.61; // radians (~35°)
 const TAN_YAW = Math.tan(CAMERA_YAW);
 
 // All static city/viaduct objects share the EXACT same physical train speed so Three.js
 // 3D perspective produces 100% real optical parallax while every layer crosses center at beatDelta = 0.
-const TRAIN_SPEED = 8.4; // world units per beat
+const TRAIN_SPEED = 9.0; // world units per beat
 
 const LAYER_CONFIG = {
-  pillar:     { z: -11.5, speed: TRAIN_SPEED, width: 4.3,  height: 8.6,  y: -0.35 },
-  streetlamp: { z: -14.8, speed: TRAIN_SPEED, width: 3.6,  height: 7.0,  y: -0.45 },
-  train:      { z: -18.2, speed: 20.5,        width: 17.5, height: 9.8,  y: -1.35 }, // opposite-direction express
-  building1:  { z: -38.0, speed: TRAIN_SPEED, width: 7.6,  height: 13.5, y: -0.85 },
-  building2:  { z: -44.5, speed: TRAIN_SPEED, width: 8.6,  height: 15.3, y: -0.35 },
+  pillar:     { z: -12.0, speed: TRAIN_SPEED, width: 4.2,  height: 8.4,  y: -0.35 },
+  streetlamp: { z: -15.5, speed: TRAIN_SPEED, width: 3.5,  height: 6.8,  y: -0.45 },
+  train:      { z: -19.0, speed: 21.0,        width: 17.5, height: 9.8,  y: -1.35 }, // opposite-direction express
+  building1:  { z: -42.0, speed: TRAIN_SPEED, width: 7.4,  height: 13.2, y: -0.85 },
+  building2:  { z: -48.0, speed: TRAIN_SPEED, width: 8.4,  height: 15.0, y: -0.35 },
 };
 
 function createLampGlowTexture() {

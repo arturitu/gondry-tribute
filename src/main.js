@@ -1,5 +1,5 @@
-import { GondryScene } from './scene.js?v=4';
-import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=4';
+import { GondryScene } from './scene.js?v=5';
+import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=5';
 
 const canvas = document.getElementById('webgl');
 const overlay = document.getElementById('overlay');
@@ -12,6 +12,27 @@ const audio = new StarGuitarAudio();
 let started = false;
 let idleBeat = 0;
 let lastTime = performance.now();
+let wakeLock = null;
+
+async function acquireWakeLock() {
+  if (!('wakeLock' in navigator) || wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => {
+      wakeLock = null;
+    });
+  } catch (_) {
+    // Ignore if browser denies wake lock (e.g., low battery mode)
+  }
+}
+
+async function releaseWakeLock() {
+  if (!wakeLock) return;
+  try {
+    await wakeLock.release();
+  } catch (_) {}
+  wakeLock = null;
+}
 
 overlay.classList.add('loading');
 
@@ -32,6 +53,7 @@ scene
 function showPausedState() {
   statusText.textContent = 'PAUSED — TAP TO RESUME';
   overlay.classList.remove('hidden');
+  releaseWakeLock();
 }
 
 async function startExperience() {
@@ -41,6 +63,7 @@ async function startExperience() {
     overlay.classList.add('hidden');
     audioToggle.classList.remove('hidden');
     await audio.start();
+    acquireWakeLock();
   }
 }
 
@@ -65,6 +88,7 @@ audioToggle.addEventListener('click', () => {
     showPausedState();
   } else {
     overlay.classList.add('hidden');
+    acquireWakeLock();
   }
 });
 
@@ -73,6 +97,7 @@ overlay.addEventListener('click', () => {
   if (started && !audio.isPlaying) {
     audio.start();
     overlay.classList.add('hidden');
+    acquireWakeLock();
   }
 });
 

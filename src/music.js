@@ -343,6 +343,11 @@ export class StarGuitarAudio {
       this._playSnare(time, 0.36 * sec.intensity);
     }
 
+    // Trigger passing train musical swell 2 full beats BEFORE center crossing (stepInBar 0 -> peaks at stepInBar 8!)
+    if (sec.trains && (bar % 4 === 2) && stepInBar === 0) {
+      this._playPassingTrain(time, harmony.chord);
+    }
+
     // 1:1 visual-to-audio triggers
     const events = getStepEvents(stepIndex);
     for (const ev of events) {
@@ -354,8 +359,6 @@ export class StarGuitarAudio {
         this._playGuitarPluck(time, midiToFreq(ev.pitch), ev.velocity, -0.2 + ev.variant * 0.4);
       } else if (ev.type === 'building2') {
         this._playNeonSynth(time, midiToFreq(ev.pitch), ev.velocity, 0.28 - ev.variant * 0.56);
-      } else if (ev.type === 'train') {
-        this._playPassingTrain(time, harmony.chord);
       }
     }
   }
@@ -557,20 +560,19 @@ export class StarGuitarAudio {
     });
   }
 
-  // Musically integrated 2-bar passing train: driving 16th-note rhythmic chord pump + octave shimmer rush
+  // Musically integrated 2-bar passing train: starts right as carriage 1 enters (step 0), peaks at center (step 8)
   _playPassingTrain(time, chordMidis) {
-    const leadIn = SECONDS_PER_BEAT * 2.0;
-    const tailOut = SECONDS_PER_BEAT * 2.5;
-    const startAt = Math.max(this.ctx.currentTime, time - leadIn);
-    const endAt = time + tailOut;
+    const peakAt = time + SECONDS_PER_BEAT * 2.0;
+    const endAt = time + SECONDS_PER_BEAT * 4.5;
+    const startAt = Math.max(this.ctx.currentTime, time);
 
     // Resonant lowpass filter sweeping open cleanly as the train approaches, then closing
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.Q.value = 3.2;
-    filter.frequency.setValueAtTime(320, startAt);
-    filter.frequency.exponentialRampToValueAtTime(3400, time);
-    filter.frequency.exponentialRampToValueAtTime(280, endAt);
+    filter.frequency.setValueAtTime(300, startAt);
+    filter.frequency.exponentialRampToValueAtTime(3400, peakAt);
+    filter.frequency.exponentialRampToValueAtTime(260, endAt);
 
     // Tempo-locked 16th-note trance/big-beat gate synced to the passing carriage windows!
     const gate = this.ctx.createGain();
@@ -583,16 +585,16 @@ export class StarGuitarAudio {
     lfo.connect(lfoDepth);
     lfoDepth.connect(gate.gain);
 
-    // Musical swell envelope that genuinely lifts the track
+    // Musical swell envelope rising from entry to center crossing, then fading smoothly as tail exits
     const env = this.ctx.createGain();
     env.gain.setValueAtTime(0.0001, startAt);
-    env.gain.linearRampToValueAtTime(0.18, time);
+    env.gain.linearRampToValueAtTime(0.19, peakAt);
     env.gain.exponentialRampToValueAtTime(0.0001, endAt);
 
     // Stereo sweep matching the train crossing right-to-left
     const pan = this.ctx.createStereoPanner();
-    pan.pan.setValueAtTime(0.75, startAt);
-    pan.pan.linearRampToValueAtTime(-0.75, endAt);
+    pan.pan.setValueAtTime(0.8, startAt);
+    pan.pan.linearRampToValueAtTime(-0.8, endAt);
 
     filter.connect(gate);
     gate.connect(env);
@@ -600,7 +602,7 @@ export class StarGuitarAudio {
     pan.connect(this.compressor);
     pan.connect(this.delayInput);
 
-    // Lush detuned chord + high octave shimmer (pure Chemical Brothers rush!)
+    // Lush detuned chord + high octave shimmer
     const notes = chordMidis && chordMidis.length ? chordMidis.slice(0, 4) : [57, 60, 64, 67];
     notes.forEach((m, i) => {
       const osc = this.ctx.createOscillator();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=4';
-import { getSectionInfo } from './music.js?v=4';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=5';
+import { getSectionInfo } from './music.js?v=5';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -18,6 +18,41 @@ const LAYER_CONFIG = {
   building1:  { z: -35.5, speed: TRAIN_SPEED, width: 7.4,  height: 13.2, y: -0.75 },
   building2:  { z: -40.5, speed: TRAIN_SPEED, width: 8.4,  height: 15.0, y: -0.25 },
 };
+
+// Procedural weathered dusk concrete texture for 3D building side walls (zero flat-slab look)
+function createConcreteSideTexture() {
+  const w = 128, h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  // Base dusk slate-concrete vertical gradient (slightly lighter near sky, darker at street level)
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.0, '#3a3d49');
+  g.addColorStop(0.55, '#2b2d37');
+  g.addColorStop(1.0, '#181a22');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle floor slab seams & concrete weathering streaks
+  for (let y = 16; y < h; y += 28) {
+    ctx.fillStyle = 'rgba(12, 14, 20, 0.32)';
+    ctx.fillRect(0, y, w, 2);
+    ctx.fillStyle = 'rgba(120, 130, 150, 0.08)';
+    ctx.fillRect(0, y + 2, w, 1);
+  }
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * h;
+    const v = Math.random() > 0.5 ? 255 : 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},0.035)`;
+    ctx.fillRect(x, y, 2 + Math.random() * 6, 4 + Math.random() * 14);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 function createLampGlowTexture() {
   const size = 128;
@@ -256,21 +291,22 @@ export class GondryScene {
       return group;
     });
 
-    // Shared 3D weathered dusk concrete side-wall material so buildings have real architectural depth at 3/4 angle
-    const sideWallMat = new THREE.MeshStandardMaterial({
-      color: 0x262933,
-      roughness: 0.92,
-      metalness: 0.05,
+    // Shared 3D weathered dusk concrete side-wall material (textured & cool-toned to match the real facade)
+    const sideWallMat = new THREE.MeshBasicMaterial({
+      map: createConcreteSideTexture(),
+      color: 0xb8c0d4,
     });
 
-    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Apartments + 3D Extruded Side Walls)
+    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Apartments + Flush 3D Concrete Side Walls)
+    // Note: front facade depth map displaces concrete wall forward to z ≈ +1.45, so side walls
+    // span from z = +1.40 (tucked flush into the front corner, ZERO gap!) back to z = -3.40.
     const b1Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building1.width,
       LAYER_CONFIG.building1.height,
       64,
       112
     );
-    const b1SideGeo = new THREE.PlaneGeometry(5.2, LAYER_CONFIG.building1.height * 0.74);
+    const b1SideGeo = new THREE.PlaneGeometry(4.8, LAYER_CONFIG.building1.height * 0.72);
     this.pools.building1 = this._makePool(22, () => {
       const group = new THREE.Group();
       const mat = createBuildingMaterial({
@@ -281,28 +317,27 @@ export class GondryScene {
       mat.uniforms.uDepthScale.value = 1.9;
       const front = new THREE.Mesh(b1Geo, mat);
 
-      // Left & right 3D side walls flush behind the facade edges
       const sideL = new THREE.Mesh(b1SideGeo, sideWallMat);
       sideL.rotation.y = -Math.PI / 2;
-      sideL.position.set(-LAYER_CONFIG.building1.width * 0.275, -LAYER_CONFIG.building1.height * 0.06, -2.65);
+      sideL.position.set(-LAYER_CONFIG.building1.width * 0.268, -LAYER_CONFIG.building1.height * 0.08, -1.0);
 
       const sideR = new THREE.Mesh(b1SideGeo, sideWallMat);
       sideR.rotation.y = Math.PI / 2;
-      sideR.position.set(LAYER_CONFIG.building1.width * 0.275, -LAYER_CONFIG.building1.height * 0.06, -2.65);
+      sideR.position.set(LAYER_CONFIG.building1.width * 0.268, -LAYER_CONFIG.building1.height * 0.08, -1.0);
 
       group.add(front, sideL, sideR);
       group.userData.frontMat = mat;
       return group;
     });
 
-    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower + 3D Extruded Side Walls)
+    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower + Flush 3D Concrete Side Walls)
     const b2Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building2.width,
       LAYER_CONFIG.building2.height,
       64,
       112
     );
-    const b2SideGeo = new THREE.PlaneGeometry(5.6, LAYER_CONFIG.building2.height * 0.71);
+    const b2SideGeo = new THREE.PlaneGeometry(5.0, LAYER_CONFIG.building2.height * 0.68);
     this.pools.building2 = this._makePool(18, () => {
       const group = new THREE.Group();
       const mat = createBuildingMaterial({
@@ -315,11 +350,11 @@ export class GondryScene {
 
       const sideL = new THREE.Mesh(b2SideGeo, sideWallMat);
       sideL.rotation.y = -Math.PI / 2;
-      sideL.position.set(-LAYER_CONFIG.building2.width * 0.275, -LAYER_CONFIG.building2.height * 0.08, -2.85);
+      sideL.position.set(-LAYER_CONFIG.building2.width * 0.270, -LAYER_CONFIG.building2.height * 0.10, -1.05);
 
       const sideR = new THREE.Mesh(b2SideGeo, sideWallMat);
       sideR.rotation.y = Math.PI / 2;
-      sideR.position.set(LAYER_CONFIG.building2.width * 0.275, -LAYER_CONFIG.building2.height * 0.08, -2.85);
+      sideR.position.set(LAYER_CONFIG.building2.width * 0.270, -LAYER_CONFIG.building2.height * 0.10, -1.05);
 
       group.add(front, sideL, sideR);
       group.userData.frontMat = mat;

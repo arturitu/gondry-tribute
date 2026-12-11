@@ -313,44 +313,45 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         return vec3(normal2d, mask);
       }
 
-      // Layer B: Individual heavier raindrops breaking loose and falling/sliding down-left with gravity + train wind
+      // Layer B: Smaller individual raindrops falling/sliding down-left at slower, widely varied random speeds
       vec3 fallingDropsLayer(vec2 uv, float cols, float speed, float t) {
         // Tilt coordinates slightly (~16°) so drops fall downward while pulled slightly left by train wind
         float ca = 0.961, sa = 0.276;
         vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
-        vec2 aspect = vec2(cols * 0.5625, cols * 0.24);
+        vec2 aspect = vec2(cols * 0.5625, cols * 0.28);
         vec2 st = ruv * aspect;
 
         float colId = floor(st.x);
         float colRnd = hash12(vec2(colId, cols * 3.1));
-        if (colRnd > 0.58) return vec3(0.0);
+        float spdRnd = hash12(vec2(colId * 5.7, cols * 9.3));
+        if (colRnd > 0.52) return vec3(0.0);
 
-        // Smooth downward fall with natural stick-slip gravity bursts (always monotonic, zero glitches!)
-        float fallT = t * speed * (0.65 + colRnd * 0.7) + colRnd * 23.0;
-        float slip = fallT + sin(fallT * 1.9 + colRnd * 6.0) * 0.16;
+        // Slower, highly varied random speed per drop (0.35x .. 1.55x) with gentle natural stick-slip
+        float fallT = t * speed * (0.35 + spdRnd * 1.20) + colRnd * 31.0;
+        float slip = fallT + sin(fallT * 1.6 + colRnd * 6.0) * 0.14;
         st.y += slip;
 
         vec2 id = floor(st);
         vec2 gv = fract(st) - 0.5;
         vec2 cellRnd = hash22(id + cols * 7.7);
-        if (cellRnd.x > 0.45) return vec3(0.0);
+        if (cellRnd.x > 0.42) return vec3(0.0);
 
-        // Gentle organic meander left/right as the drop rolls down the glass
-        float xPos = (cellRnd.y - 0.5) * 0.48 + sin(st.y * 2.2 + colRnd * 10.0) * 0.08;
-        float yPos = sin(fallT * 1.9 + colRnd * 6.0) * 0.12;
-        vec2 d = (gv - vec2(xPos, yPos)) * vec2(1.0, 2.15); // crisp falling teardrop bead
-        float radius = 0.13 + cellRnd.y * 0.09;
-        float beadMask = smoothstep(radius, radius * 0.32, length(d));
+        // Gentle organic meander left/right as the small drop rolls down
+        float xPos = (cellRnd.y - 0.5) * 0.52 + sin(st.y * 2.2 + colRnd * 10.0) * 0.06;
+        float yPos = sin(fallT * 1.6 + colRnd * 6.0) * 0.10;
+        vec2 d = (gv - vec2(xPos, yPos)) * vec2(1.0, 2.0);
+        float radius = 0.062 + cellRnd.y * 0.052;
+        float beadMask = smoothstep(radius, radius * 0.30, length(d));
 
-        // Subtle tiny micro-droplet wake left behind above the falling drop
-        float above = smoothstep(yPos, yPos + 0.06, gv.y) * smoothstep(0.46, yPos + 0.06, gv.y);
-        vec2 trailUv = vec2(gv.x - xPos, fract(gv.y * 7.0) - 0.5);
-        float trailBead = smoothstep(0.055, 0.018, length(trailUv * vec2(1.0, 0.35))) * above * 0.55;
+        // Delicate tiny micro-droplet wake left behind above the falling drop
+        float above = smoothstep(yPos, yPos + 0.05, gv.y) * smoothstep(0.42, yPos + 0.05, gv.y);
+        vec2 trailUv = vec2(gv.x - xPos, fract(gv.y * 9.0) - 0.5);
+        float trailBead = smoothstep(0.032, 0.010, length(trailUv * vec2(1.0, 0.35))) * above * 0.48;
 
         float mask = max(beadMask, trailBead);
         vec2 nLocal = beadMask > trailBead
           ? (d / max(radius, 0.001)) * beadMask
-          : (trailUv / 0.055) * trailBead * 0.6;
+          : (trailUv / 0.032) * trailBead * 0.55;
         vec2 nScreen = vec2(nLocal.x * ca + nLocal.y * sa, -nLocal.x * sa + nLocal.y * ca);
         return vec3(nScreen, mask);
       }
@@ -398,15 +399,15 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
 
         float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.030;
 
-        // Combine fresh landing/fading drops + gravity-falling drops + whisper-subtle smears
+        // Combine fresh landing/fading drops + smaller slower random falling drops + whisper-subtle smears
         vec3 drops1 = freshDropsLayer(vUv, 24.0, 0.22, uTime);
         vec3 drops2 = freshDropsLayer(vUv + vec2(0.37, 0.19), 42.0, 0.34, uTime + 11.0);
-        vec3 fall1  = fallingDropsLayer(vUv, 14.0, 0.38, uTime);
-        vec3 fall2  = fallingDropsLayer(vUv + vec2(0.23, 0.51), 22.0, 0.52, uTime + 7.4);
+        vec3 fall1  = fallingDropsLayer(vUv, 20.0, 0.14, uTime);
+        vec3 fall2  = fallingDropsLayer(vUv + vec2(0.23, 0.51), 30.0, 0.22, uTime + 7.4);
         vec3 rivs   = longRivulets(vUv, uTime);
 
-        vec2 refrOffset = (drops1.xy * 0.026 + drops2.xy * 0.015 + fall1.xy * 0.032 + fall2.xy * 0.022 + rivs.xy * 0.011);
-        float dropMask = clamp(drops1.z * 0.85 + drops2.z * 0.65 + fall1.z * 0.95 + fall2.z * 0.75 + rivs.z * 0.26, 0.0, 1.0);
+        vec2 refrOffset = (drops1.xy * 0.026 + drops2.xy * 0.015 + fall1.xy * 0.022 + fall2.xy * 0.015 + rivs.xy * 0.011);
+        float dropMask = clamp(drops1.z * 0.85 + drops2.z * 0.65 + fall1.z * 0.88 + fall2.z * 0.68 + rivs.z * 0.26, 0.0, 1.0);
 
         // Refract the live 3D cityscape behind the wet glass
         vec2 sampleUv = clamp(vUv - refrOffset, 0.002, 0.998);

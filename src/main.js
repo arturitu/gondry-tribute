@@ -1,5 +1,5 @@
-import { GondryScene } from './scene.js?v=14';
-import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=14';
+import { GondryScene } from './scene.js?v=15';
+import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=15';
 
 const canvas = document.getElementById('webgl');
 const overlay = document.getElementById('overlay');

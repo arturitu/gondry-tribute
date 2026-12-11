@@ -283,32 +283,79 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         return fract((p3.xx + p3.yz) * p3.zy);
       }
 
-      // Layer A: Alive micro-droplets clinging to the glass (v8 look: subtle kick vibration + gentle wind creep + fresh pop-in)
-      vec3 staticDropsLayer(vec2 uv, float scale, float t) {
+      // Layer A: Dynamic landing/fading micro-droplets spawning in NEW positions every cycle
+      vec3 freshDropsLayer(vec2 uv, float scale, float rate, float t) {
         vec2 st = uv * vec2(scale * 0.5625, scale);
         vec2 id = floor(st);
         vec2 gv = fract(st) - 0.5;
-        vec2 rnd = hash22(id);
+        vec2 baseRnd = hash22(id);
 
-        if (rnd.x > 0.44) return vec3(0.0);
+        float cycle = t * rate * (0.65 + baseRnd.y * 0.75) + baseRnd.x * 19.3;
+        float gen = floor(cycle);
+        float age = fract(cycle);
 
-        float age = fract(t * (0.045 + rnd.y * 0.035) + rnd.x * 7.3);
-        vec2 center = (rnd - 0.5) * 0.54;
-        // Gentle micro-creep backward-downward with train wind + subtle glass vibration on kick beat
-        center += vec2(-0.055, -0.022) * age;
-        center.x -= uKickBump * 0.085;
+        // Brand-new random position, visibility & size each generation so drops truly appear & vanish!
+        vec2 rnd = hash22(id + gen * 17.31);
+        if (rnd.x > 0.48) return vec3(0.0);
+
+        vec2 center = (rnd - 0.5) * 0.58;
+        // Subtle natural creep as wind nudges the droplet slightly before it evaporates
+        center += vec2(-0.04, -0.05) * age;
         vec2 d = gv - center;
-        d.x *= 0.86;
-        float radius = 0.08 + rnd.y * 0.14;
-        float dist = length(d);
+        d.x *= 0.88;
 
-        float life = sin(age * 3.14159);
-        float mask = smoothstep(radius, radius * 0.40, dist) * smoothstep(0.0, 0.14, life);
+        // Crisp pop-in (impact) -> hold -> gentle evaporation fade-out
+        float popIn = smoothstep(0.0, 0.06, age);
+        float fadeOut = smoothstep(1.0, 0.72, age);
+        float radius = (0.065 + rnd.y * 0.115) * (0.75 + 0.25 * popIn);
+        float mask = smoothstep(radius, radius * 0.36, length(d)) * popIn * fadeOut;
         vec2 normal2d = (d / max(radius, 0.001)) * mask;
         return vec3(normal2d, mask);
       }
 
-      // Layer B: 3 large, very subtle elongated water smears at varied organic angles (whisper-quiet distortion)
+      // Layer B: Individual heavier raindrops breaking loose and falling/sliding down-left with gravity + train wind
+      vec3 fallingDropsLayer(vec2 uv, float cols, float speed, float t) {
+        // Tilt coordinates slightly (~16°) so drops fall downward while pulled slightly left by train wind
+        float ca = 0.961, sa = 0.276;
+        vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
+        vec2 aspect = vec2(cols * 0.5625, cols * 0.24);
+        vec2 st = ruv * aspect;
+
+        float colId = floor(st.x);
+        float colRnd = hash12(vec2(colId, cols * 3.1));
+        if (colRnd > 0.58) return vec3(0.0);
+
+        // Smooth downward fall with natural stick-slip gravity bursts (always monotonic, zero glitches!)
+        float fallT = t * speed * (0.65 + colRnd * 0.7) + colRnd * 23.0;
+        float slip = fallT + sin(fallT * 1.9 + colRnd * 6.0) * 0.16;
+        st.y += slip;
+
+        vec2 id = floor(st);
+        vec2 gv = fract(st) - 0.5;
+        vec2 cellRnd = hash22(id + cols * 7.7);
+        if (cellRnd.x > 0.45) return vec3(0.0);
+
+        // Gentle organic meander left/right as the drop rolls down the glass
+        float xPos = (cellRnd.y - 0.5) * 0.48 + sin(st.y * 2.2 + colRnd * 10.0) * 0.08;
+        float yPos = sin(fallT * 1.9 + colRnd * 6.0) * 0.12;
+        vec2 d = (gv - vec2(xPos, yPos)) * vec2(1.0, 2.15); // crisp falling teardrop bead
+        float radius = 0.13 + cellRnd.y * 0.09;
+        float beadMask = smoothstep(radius, radius * 0.32, length(d));
+
+        // Subtle tiny micro-droplet wake left behind above the falling drop
+        float above = smoothstep(yPos, yPos + 0.06, gv.y) * smoothstep(0.46, yPos + 0.06, gv.y);
+        vec2 trailUv = vec2(gv.x - xPos, fract(gv.y * 7.0) - 0.5);
+        float trailBead = smoothstep(0.055, 0.018, length(trailUv * vec2(1.0, 0.35))) * above * 0.55;
+
+        float mask = max(beadMask, trailBead);
+        vec2 nLocal = beadMask > trailBead
+          ? (d / max(radius, 0.001)) * beadMask
+          : (trailUv / 0.055) * trailBead * 0.6;
+        vec2 nScreen = vec2(nLocal.x * ca + nLocal.y * sa, -nLocal.x * sa + nLocal.y * ca);
+        return vec3(nScreen, mask);
+      }
+
+      // Layer C: 3 large, very subtle elongated water smears at varied organic angles (whisper-quiet distortion)
       vec3 longRivulets(vec2 uv, float t) {
         vec2 totalN = vec2(0.0);
         float totalM = 0.0;
@@ -351,13 +398,15 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
 
         float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.030;
 
-        // Compute alive v8 lens raindrops + whisper-subtle large water streaks
-        vec3 drops1 = staticDropsLayer(vUv, 26.0, uTime);
-        vec3 drops2 = staticDropsLayer(vUv + vec2(0.37, 0.19), 44.0, uTime + 11.0);
+        // Combine fresh landing/fading drops + gravity-falling drops + whisper-subtle smears
+        vec3 drops1 = freshDropsLayer(vUv, 24.0, 0.22, uTime);
+        vec3 drops2 = freshDropsLayer(vUv + vec2(0.37, 0.19), 42.0, 0.34, uTime + 11.0);
+        vec3 fall1  = fallingDropsLayer(vUv, 14.0, 0.38, uTime);
+        vec3 fall2  = fallingDropsLayer(vUv + vec2(0.23, 0.51), 22.0, 0.52, uTime + 7.4);
         vec3 rivs   = longRivulets(vUv, uTime);
 
-        vec2 refrOffset = (drops1.xy * 0.028 + drops2.xy * 0.017 + rivs.xy * 0.011);
-        float dropMask = clamp(drops1.z * 0.90 + drops2.z * 0.70 + rivs.z * 0.28, 0.0, 1.0);
+        vec2 refrOffset = (drops1.xy * 0.026 + drops2.xy * 0.015 + fall1.xy * 0.032 + fall2.xy * 0.022 + rivs.xy * 0.011);
+        float dropMask = clamp(drops1.z * 0.85 + drops2.z * 0.65 + fall1.z * 0.95 + fall2.z * 0.75 + rivs.z * 0.26, 0.0, 1.0);
 
         // Refract the live 3D cityscape behind the wet glass
         vec2 sampleUv = clamp(vUv - refrOffset, 0.002, 0.998);

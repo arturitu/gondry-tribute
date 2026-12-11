@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=6';
-import { getSectionInfo } from './music.js?v=6';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=8';
+import { getSectionInfo } from './music.js?v=8';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -99,12 +99,23 @@ export class GondryScene {
     this.overlayScene = new THREE.Scene();
     this.overlayCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+    // Offscreen render target so the wet train glass shader can physically refract the 3D cityscape!
+    this.sceneTarget = new THREE.WebGLRenderTarget(576, 1024, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+    });
+    this.sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
+
     this.textures = {};
     this.pools = {};
     this.catenaryLines = [];
     this.viaductGroup = null;
     this.viaductRails = [];
     this.skyMesh = null;
+    this.lightningGroup = null;
+    this.lightningMat = null;
+    this.lastBoltId = -1;
     this.windowMat = null;
 
     this.time = 0;
@@ -165,6 +176,7 @@ export class GondryScene {
     );
 
     this._buildSky();
+    this._buildLightningBolt();
     this._buildViaductAndTracks();
     this._buildObjectPools();
     this._buildCatenaryWires();
@@ -188,6 +200,69 @@ export class GondryScene {
     );
     this.skyMesh.rotation.y = -CAMERA_YAW;
     this.scene.add(this.skyMesh);
+  }
+
+  _buildLightningBolt() {
+    this.lightningGroup = new THREE.Group();
+    const dist = 116;
+    this.lightningGroup.position.set(
+      Math.sin(CAMERA_YAW) * dist,
+      20.0,
+      -Math.cos(CAMERA_YAW) * dist
+    );
+    this.lightningGroup.rotation.y = -CAMERA_YAW;
+    this.lightningGroup.visible = false;
+
+    this.lightningMat = new THREE.LineBasicMaterial({
+      color: 0xe6f2ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.scene.add(this.lightningGroup);
+  }
+
+  _regenerateLightningBolt(seed) {
+    // Clear previous bolt segments
+    while (this.lightningGroup.children.length > 0) {
+      const child = this.lightningGroup.children.pop();
+      child.geometry.dispose();
+    }
+
+    let s = seed * 9973 + 13;
+    const rand = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+
+    const startX = (rand() - 0.5) * 28;
+    const mainPts = [];
+    let x = startX;
+    let y = 36;
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      mainPts.push(new THREE.Vector3(x, y, 0));
+      y -= 3.2 + rand() * 1.4;
+      x += (rand() - 0.48) * 3.8;
+
+      // Spawn 3–4 realistic forks off the main bolt
+      if (i > 2 && i < steps - 3 && rand() > 0.62) {
+        const branchPts = [new THREE.Vector3(x, y, 0)];
+        let bx = x, by = y;
+        const dir = rand() > 0.5 ? 1 : -1;
+        const bSteps = 4 + Math.floor(rand() * 4);
+        for (let b = 0; b < bSteps; b++) {
+          bx += dir * (1.2 + rand() * 2.4);
+          by -= 2.0 + rand() * 1.6;
+          branchPts.push(new THREE.Vector3(bx, by, 0));
+        }
+        const bGeo = new THREE.BufferGeometry().setFromPoints(branchPts);
+        this.lightningGroup.add(new THREE.Line(bGeo, this.lightningMat));
+      }
+    }
+    const mainGeo = new THREE.BufferGeometry().setFromPoints(mainPts);
+    this.lightningGroup.add(new THREE.Line(mainGeo, this.lightningMat));
   }
 
   _buildViaductAndTracks() {
@@ -417,6 +492,7 @@ export class GondryScene {
     this.windowMat = createWindowMaterial({
       frameMap: this.textures.windowFrame,
       normalMap: this.textures.windowNormals,
+      sceneTex: this.sceneTarget.texture,
     });
     const quad = new THREE.Mesh(quadGeo, this.windowMat);
     this.overlayScene.add(quad);
@@ -427,7 +503,9 @@ export class GondryScene {
     if (!parent) return;
     const w = parent.clientWidth || 360;
     const h = parent.clientHeight || 640;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setSize(w, h, false);
+    this.sceneTarget.setSize(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)));
     this.camera.aspect = 9 / 16;
     this.camera.updateProjectionMatrix();
   }
@@ -470,8 +548,24 @@ export class GondryScene {
     let closestLampBeatDist = 999;
     let trainLightX = 0;
     let trainFlash = 0;
+    let lightningFlash = 0;
 
     for (const ev of events) {
+      if (ev.type === 'lightning') {
+        const dtBeats = currentBeat - ev.beat; // >= 0 right after strike downbeat
+        if (dtBeats >= 0 && dtBeats < 2.2) {
+          if (this.lastBoltId !== ev.id) {
+            this.lastBoltId = ev.id;
+            this._regenerateLightningBolt(ev.id);
+          }
+          // Realistic double-flicker lightning envelope: sharp primary flash + secondary re-strike
+          const primary = Math.exp(-dtBeats * 9.5);
+          const restrike = Math.exp(-Math.pow((dtBeats - 0.24) * 14.0, 2)) * 0.72;
+          lightningFlash = Math.max(lightningFlash, Math.min(1.0, (primary + restrike) * ev.velocity));
+        }
+        continue;
+      }
+
       const pool = this.pools[ev.type];
       if (!pool) continue;
       const idx = used[ev.type];
@@ -481,7 +575,6 @@ export class GondryScene {
       const beatDelta = ev.beat - currentBeat;
 
       // Exact playhead center in 3/4 perspective: xPlayhead = -z * tan(CAMERA_YAW)
-      // When beatDelta === 0, this object crosses dead-center of the 9:16 train window!
       const xPlayhead = -cfg.z * TAN_YAW;
       const x = xPlayhead + beatDelta * cfg.speed;
 
@@ -493,14 +586,12 @@ export class GondryScene {
       used[ev.type]++;
       obj.visible = true;
 
-      // Photographic "playhead" pulse right as the object crosses center (beatDelta ≈ 0)
       const hitPulse = Math.exp(-Math.pow(beatDelta * 4.5, 2));
 
       if (ev.type === 'pillar') {
         obj.position.set(x, cfg.y, cfg.z);
       } else if (ev.type === 'streetlamp') {
         obj.position.set(x, cfg.y, cfg.z);
-        // Subtle 35mm film halation pulse right on the hi-hat hit (no cartoonish orb)
         const glow = obj.userData.glow;
         if (glow) {
           const sx = 0.78 + hitPulse * 0.34;
@@ -515,7 +606,6 @@ export class GondryScene {
       } else if (ev.type === 'train') {
         obj.position.set(x, cfg.y, cfg.z);
         const env = Math.max(0, 1.0 - Math.abs(beatDelta) / 3.2);
-        // Subtle rhythmic golden window pulse matching the 16th-note musical carriage rush
         const carriagePulse = 0.68 + 0.32 * Math.sin(currentBeat * Math.PI * 4.0);
         const proximity = env * carriagePulse;
         if (proximity > trainFlash) {
@@ -523,7 +613,6 @@ export class GondryScene {
           trainLightX = x;
         }
       } else if (ev.type === 'building1' || ev.type === 'building2') {
-        // Pitch-mapped silhouette height so higher notes = taller buildings on the musical staff!
         const pitchNorm = Math.max(0, Math.min(1, (ev.pitch - 52) / 22));
         const scaleY = 0.86 + pitchNorm * 0.28;
         const scaleX = 0.94 + ev.variant * 0.12;
@@ -534,7 +623,6 @@ export class GondryScene {
         obj.scale.set(scaleX, scaleY, 1);
         obj.position.set(xFinal, cfg.y + (scaleY - 1) * 4.6, zFinal);
 
-        // Update custom Nano Banana 3 depth + normal relighting shader on front facade
         const mat = obj.userData.frontMat;
         mat.uniforms.uFlipX.value = ev.variant > 0.5 ? 1.0 : 0.0;
         mat.uniforms.uBeatGlow.value = hitPulse * (0.95 + ev.velocity * 0.45);
@@ -545,7 +633,17 @@ export class GondryScene {
       }
     }
 
-    // 6. Push real-time sodium lamp & passing-train lights to visible buildings
+    // 5. Update 3D lightning bolt & sky cloud illumination
+    if (this.lightningGroup && this.lightningMat) {
+      this.lightningGroup.visible = lightningFlash > 0.03;
+      this.lightningMat.opacity = Math.min(1.0, lightningFlash * 1.35);
+    }
+    if (this.skyMesh) {
+      const boost = 1.0 + lightningFlash * 0.75;
+      this.skyMesh.material.color.setRGB(boost * (1.0 - lightningFlash * 0.08), boost, boost * (1.0 + lightningFlash * 0.15));
+    }
+
+    // 6. Push real-time sodium lamp, passing-train, and lightning flash to visible buildings
     const lampIntensity = Math.max(0.25, 1.25 - closestLampBeatDist * 0.65);
     const lampPlayheadX = -LAYER_CONFIG.streetlamp.z * TAN_YAW;
     for (const key of ['building1', 'building2']) {
@@ -555,23 +653,28 @@ export class GondryScene {
         u.uLampLightIntensity.value = lampIntensity;
         u.uTrainLightPos.value.set(trainLightX, -2.0, LAYER_CONFIG.train.z);
         u.uTrainLightIntensity.value = trainFlash * 1.6;
+        u.uLightning.value = lightningFlash;
       }
     }
 
-    // 7. Update Train Window Frame Normal Relighting & Glass Reflection
+    // 7. Update Wet Train Glass + Window Frame Normal Relighting Compositor
     if (this.windowMat) {
       this.windowMat.uniforms.uTime.value = this.time;
       this.windowMat.uniforms.uLightX.value = THREE.MathUtils.clamp(closestLampX / 6.5, -1.5, 1.5);
       this.windowMat.uniforms.uLightIntensity.value = lampIntensity * 0.9;
       this.windowMat.uniforms.uTrainFlash.value = trainFlash;
+      this.windowMat.uniforms.uLightning.value = lightningFlash;
+      this.windowMat.uniforms.uKickBump.value = kickBump * 18.0;
       this.windowMat.uniforms.uSway.value.set(swayX * 4.0, swayY * 4.0);
     }
 
-    // 8. Render 3D world + Train Window Foreground Pass
+    // 8. Pass 1: Render 3D cityscape to offscreen WebGLRenderTarget
+    this.renderer.setRenderTarget(this.sceneTarget);
     this.renderer.autoClear = true;
     this.renderer.render(this.scene, this.camera);
-    this.renderer.autoClear = false;
-    this.renderer.clearDepth();
+
+    // 9. Pass 2: Composite refracted wet glass, wind rivulets, and relit window frame to screen
+    this.renderer.setRenderTarget(null);
     this.renderer.render(this.overlayScene, this.overlayCamera);
   }
 }

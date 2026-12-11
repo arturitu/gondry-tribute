@@ -130,7 +130,7 @@ export function getStepEvents(stepIndex) {
     });
   }
 
-  // 5. PASSING TRAIN = Dramatic Doppler whoosh every 4 bars
+  // 5. PASSING TRAIN = Dramatic musical carriage rush every 4 bars
   if (sec.trains && (bar % 4 === 2) && stepInBar === 8) {
     events.push({
       id: stepIndex * 10 + 5,
@@ -140,6 +140,20 @@ export function getStepEvents(stepIndex) {
       velocity: 1.0,
       pitch: 48,
       variant: hash01(stepIndex * 9.9),
+    });
+  }
+
+  // 6. LIGHTNING CLIMAX = Structural downbeat drop at Bar 14 (crossing entry) & Bar 26 (post-breakdown climax)
+  const loopBar = ((bar % LOOP_BARS) + LOOP_BARS) % LOOP_BARS;
+  if ((loopBar === 14 || loopBar === 26) && stepInBar === 0) {
+    events.push({
+      id: stepIndex * 10 + 6,
+      type: 'lightning',
+      beat,
+      stepIndex,
+      velocity: loopBar === 26 ? 1.0 : 0.85,
+      pitch: 36,
+      variant: hash01(stepIndex * 11.3),
     });
   }
 
@@ -359,6 +373,8 @@ export class StarGuitarAudio {
         this._playGuitarPluck(time, midiToFreq(ev.pitch), ev.velocity, -0.2 + ev.variant * 0.4);
       } else if (ev.type === 'building2') {
         this._playNeonSynth(time, midiToFreq(ev.pitch), ev.velocity, 0.28 - ev.variant * 0.56);
+      } else if (ev.type === 'lightning') {
+        this._playLightningDrop(time, ev.velocity);
       }
     }
   }
@@ -616,5 +632,59 @@ export class StarGuitarAudio {
 
     lfo.start(startAt);
     lfo.stop(endAt + 0.05);
+  }
+
+  // Musical lightning climax drop: crisp bright crash + deep sub-bass drop + warm filtered thunder tail
+  _playLightningDrop(time, vel = 1.0) {
+    // 1. Deep cinematic sub-bass drop (78 Hz -> 28 Hz)
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(78, time);
+    sub.frequency.exponentialRampToValueAtTime(30, time + 1.1);
+    subGain.gain.setValueAtTime(0.0001, time);
+    subGain.gain.linearRampToValueAtTime(0.45 * vel, time + 0.012);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, time + 1.6);
+    sub.connect(subGain);
+    subGain.connect(this.compressor);
+    sub.start(time);
+    sub.stop(time + 1.65);
+
+    // 2. Crisp electronic cymbal crash + stereo delay wash
+    const crashSrc = this.ctx.createBufferSource();
+    crashSrc.buffer = this.noiseBuffer;
+    crashSrc.loop = true;
+    const crashHP = this.ctx.createBiquadFilter();
+    crashHP.type = 'highpass';
+    crashHP.frequency.setValueAtTime(4800, time);
+    crashHP.frequency.exponentialRampToValueAtTime(2200, time + 1.4);
+    const crashGain = this.ctx.createGain();
+    crashGain.gain.setValueAtTime(0.0001, time);
+    crashGain.gain.linearRampToValueAtTime(0.22 * vel, time + 0.006);
+    crashGain.gain.exponentialRampToValueAtTime(0.0001, time + 1.5);
+    crashSrc.connect(crashHP);
+    crashHP.connect(crashGain);
+    crashGain.connect(this.compressor);
+    crashGain.connect(this.delayInput);
+    crashSrc.start(time);
+    crashSrc.stop(time + 1.55);
+
+    // 3. Distant low-passed thunder rumble tail tucked musically under the groove
+    const thunderSrc = this.ctx.createBufferSource();
+    thunderSrc.buffer = this.noiseBuffer;
+    thunderSrc.loop = true;
+    const thunderLP = this.ctx.createBiquadFilter();
+    thunderLP.type = 'lowpass';
+    thunderLP.frequency.setValueAtTime(360, time);
+    thunderLP.frequency.exponentialRampToValueAtTime(85, time + 2.6);
+    const thunderGain = this.ctx.createGain();
+    thunderGain.gain.setValueAtTime(0.0001, time);
+    thunderGain.gain.linearRampToValueAtTime(0.26 * vel, time + 0.09);
+    thunderGain.gain.exponentialRampToValueAtTime(0.0001, time + 2.8);
+    thunderSrc.connect(thunderLP);
+    thunderLP.connect(thunderGain);
+    thunderGain.connect(this.compressor);
+    thunderSrc.start(time);
+    thunderSrc.stop(time + 2.85);
   }
 }

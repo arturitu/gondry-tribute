@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>STAR GUITAR — Gondry Tribute (9:16)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1222'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffaa4c'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="stage" aria-label="Star Guitar 3D Tribute">
+    <div id="viewport">
+      <canvas id="webgl"></canvas>
+
+      <!-- Minimal cinematic overlay (fades away completely on Play) -->
+      <div id="overlay" role="button" tabindex="0" aria-label="Play experience">
+        <div class="overlay-inner">
+          <div class="play-ring" aria-hidden="true">
+            <svg viewBox="0 0 24 24" class="play-icon">
+              <polygon points="8,5 20,12 8,19" fill="currentColor" />
+            </svg>
+          </div>
+          <p class="title">STAR GUITAR</p>
+          <p class="subtitle" id="status-text">LOADING 35MM LAYERS…</p>
+        </div>
+      </div>
+
+      <!-- Tap-to-pause/resume invisible touch layer when playing -->
+      <button id="audio-toggle" class="hidden" aria-label="Toggle pause"></button>
+    </div>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

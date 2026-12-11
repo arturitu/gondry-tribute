@@ -157,6 +157,21 @@ export function getStepEvents(stepIndex) {
     });
   }
 
+  // 7. OUTRO RESOLUTION (Bar 30): clear descending 4-note guitar cadence resolving cleanly into Bar 0 (Am9)
+  if (loopBar === 30 && (stepInBar === 0 || stepInBar === 4 || stepInBar === 8 || stepInBar === 12)) {
+    const cadenceNotes = [76, 74, 72, 71]; // E5 -> D5 -> C5 -> B4 -> resolves to A (Bar 0!)
+    const midi = cadenceNotes[stepInBar / 4];
+    events.push({
+      id: stepIndex * 10 + 3,
+      type: 'building1',
+      beat,
+      stepIndex,
+      velocity: 0.92 - (stepInBar / 16) * 0.2,
+      pitch: midi,
+      variant: hash01(stepIndex * 5.7),
+    });
+  }
+
   return events;
 }
 
@@ -355,6 +370,15 @@ export class StarGuitarAudio {
     // Snare accent on beats 2 & 4 when towers are active
     if (sec.snare && (stepInBar === 4 || stepInBar === 12)) {
       this._playSnare(time, 0.36 * sec.intensity);
+    }
+
+    // Bar 31 turnaround pickup (soft double-hat + crisp snare on beat 4) hooking cleanly into Bar 0 Beat 1!
+    const loopBar = ((bar % LOOP_BARS) + LOOP_BARS) % LOOP_BARS;
+    if (loopBar === 31 && stepInBar === 12) {
+      this._playSnare(time, 0.28);
+    }
+    if (loopBar === 31 && stepInBar === 14) {
+      this._playHat(time, 0.72, true);
     }
 
     // Trigger passing train musical swell 2 full beats BEFORE center crossing (stepInBar 0 -> peaks at stepInBar 8!)

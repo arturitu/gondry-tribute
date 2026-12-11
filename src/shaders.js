@@ -156,9 +156,9 @@ export function createBuildingMaterial({ colorMap, depthMap, normalMap }) {
         vec3 fogCol = mix(uFogColor, vec3(0.55, 0.68, 0.88), uLightning * 0.45);
         finalCol = mix(finalCol, fogCol, uFogAmount);
 
-        // Smooth bottom gradient melting building base seamlessly into the dark urban floor (#0a0d16)
-        float baseFade = smoothstep(0.05, 0.27, vUv.y);
-        finalCol = mix(vec3(0.039, 0.051, 0.086), finalCol, baseFade);
+        // Smooth bottom gradient melting building base & ground-floor doorway seamlessly into the dark urban floor (#06080f)
+        float baseFade = smoothstep(0.11, 0.34, vUv.y);
+        finalCol = mix(vec3(0.024, 0.031, 0.059), finalCol, baseFade);
 
         gl_FragColor = vec4(finalCol, alpha);
       }
@@ -283,24 +283,24 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         return fract((p3.xx + p3.yz) * p3.zy);
       }
 
-      // Layer A: Fine, natural static micro-droplets (pure refraction + subtle crescent highlight, NO white donut ring)
+      // Layer A: Crisp, clearly visible static lens raindrops clinging to the glass (like photo 1!)
       vec3 staticDropsLayer(vec2 uv, float scale, float t) {
         vec2 st = uv * vec2(scale * 0.5625, scale);
         vec2 id = floor(st);
         vec2 gv = fract(st) - 0.5;
         vec2 rnd = hash22(id);
 
-        if (rnd.x > 0.34) return vec3(0.0);
+        if (rnd.x > 0.44) return vec3(0.0);
 
-        vec2 center = (rnd - 0.5) * 0.62;
+        vec2 center = (rnd - 0.5) * 0.58;
         vec2 d = gv - center;
-        d.x *= 0.82; // slightly wind-stretched teardrop
-        float radius = 0.045 + rnd.y * 0.075;
+        d.x *= 0.88; // subtle natural bead shape
+        float radius = 0.085 + rnd.y * 0.125;
         float dist = length(d);
 
-        float life = sin(fract(t * 0.02 + rnd.x * 9.1) * 3.14159);
-        float mask = smoothstep(radius, radius * 0.35, dist) * smoothstep(0.0, 0.18, life);
-        // Smooth dome normal for clean lens refraction
+        float life = sin(fract(t * 0.025 + rnd.x * 9.1) * 3.14159);
+        float mask = smoothstep(radius, radius * 0.38, dist) * smoothstep(0.0, 0.14, life);
+        // Strong curved water-dome normal for authentic lens refraction
         vec2 normal2d = (d / max(radius, 0.001)) * mask;
         return vec3(normal2d, mask);
       }
@@ -314,23 +314,19 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
           float fi = float(i);
           float seed = fi * 2.17 + 0.53;
           float yBase = 0.13 + fi * 0.148 + sin(seed * 7.0) * 0.025;
-          float slope = 0.22 + fract(sin(seed * 13.7) * 43758.5) * 0.18; // natural wind-inertia diagonal
-          float halfW = 0.0085 + fract(sin(seed * 29.3) * 19341.2) * 0.0075; // wider natural water bands
+          float slope = 0.22 + fract(sin(seed * 13.7) * 43758.5) * 0.18;
+          float halfW = 0.0085 + fract(sin(seed * 29.3) * 19341.2) * 0.0075;
           float speed = 0.055 + fract(sin(seed * 41.1) * 12983.7) * 0.065;
 
-          // Straight diagonal path with only an infinitesimal subtle S-curve (0.0035 amplitude!)
           float sCurve = sin((uv.x - 0.5) * 3.14159 + seed) * 0.0035;
           float pathY = yBase + (uv.x - 0.5) * slope + sCurve;
           float dy = uv.y - pathY;
 
-          // Smooth continuous monotonic glide right -> left (zero jumps)
           float phase = fract(1.0 - (t * speed + seed * 0.37));
           float centerX = phase * 1.55 - 0.275;
 
-          // Elongated capsule-like water band tapering smoothly at both ends (no separate head!)
-          float halfLen = 0.13 + fract(sin(seed * 53.0) * 9812.3) * 0.14; // varied lengths (0.26..0.54)
+          float halfLen = 0.13 + fract(sin(seed * 53.0) * 9812.3) * 0.14;
           float dx = (uv.x - centerX) / halfLen;
-          // Smooth elliptical taper along the streak length
           float lenEnv = clamp(1.0 - dx * dx, 0.0, 1.0);
           float localW = halfW * pow(lenEnv, 0.45);
 
@@ -352,23 +348,26 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
 
         float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.030;
 
-        // Compute natural wet glass refraction of uSceneTex
-        vec3 drops1 = staticDropsLayer(vUv, 32.0, uTime);
-        vec3 drops2 = staticDropsLayer(vUv + vec2(0.37, 0.19), 54.0, uTime + 11.0);
+        // Compute visible crisp lens raindrops + smooth elongated diagonal water streaks
+        vec3 drops1 = staticDropsLayer(vUv, 21.0, uTime);
+        vec3 drops2 = staticDropsLayer(vUv + vec2(0.37, 0.19), 38.0, uTime + 11.0);
         vec3 rivs   = longRivulets(vUv, uTime);
 
-        vec2 refrOffset = (drops1.xy * 0.018 + drops2.xy * 0.010 + rivs.xy * 0.024);
-        float dropMask = clamp(drops1.z * 0.6 + drops2.z * 0.4 + rivs.z * 0.85, 0.0, 1.0);
+        vec2 refrOffset = (drops1.xy * 0.030 + drops2.xy * 0.018 + rivs.xy * 0.024);
+        float dropMask = clamp(drops1.z * 0.85 + drops2.z * 0.65 + rivs.z * 0.80, 0.0, 1.0);
 
         // Refract the live 3D cityscape behind the wet glass
         vec2 sampleUv = clamp(vUv - refrOffset, 0.002, 0.998);
         vec3 sceneCol = texture2D(uSceneTex, sampleUv).rgb;
 
-        // Delicate directional specular glint on the curved edge of water beads & streaks
-        float specCatch = smoothstep(0.42, 0.94, dot(normalize(refrOffset + vec2(0.0001)), normalize(vec2(0.35, 0.85)))) * dropMask;
-        vec3 dropHighlight = mix(vec3(0.78, 0.85, 1.0), vec3(1.0, 0.82, 0.56), clamp(uLightIntensity * 0.42 + uTrainFlash * 0.42, 0.0, 1.0));
-        dropHighlight = mix(dropHighlight, vec3(0.88, 0.94, 1.0), uLightning * 0.85);
-        sceneCol += dropHighlight * specCatch * (0.11 + uLightIntensity * 0.07 + uLightning * 0.36);
+        // Realistic water-drop shading: subtle dark underside + crisp bright upper meniscus specular
+        vec2 nDir = normalize(refrOffset + vec2(0.0001));
+        float topCatch = smoothstep(0.30, 0.92, dot(nDir, normalize(vec2(0.30, 0.90)))) * dropMask;
+        float botShadow = smoothstep(0.35, 0.95, dot(nDir, normalize(vec2(-0.30, -0.90)))) * dropMask;
+        vec3 dropHighlight = mix(vec3(0.80, 0.87, 1.0), vec3(1.0, 0.82, 0.56), clamp(uLightIntensity * 0.45 + uTrainFlash * 0.45, 0.0, 1.0));
+        dropHighlight = mix(dropHighlight, vec3(0.90, 0.96, 1.0), uLightning * 0.85);
+        sceneCol *= (1.0 - botShadow * 0.22);
+        sceneCol += dropHighlight * topCatch * (0.20 + uLightIntensity * 0.12 + uLightning * 0.42);
 
         // Delicate exterior wind-blown rain streaks
         vec2 rainUv = vec2(vUv.x * 0.88 + vUv.y * 0.47, -vUv.x * 0.47 + vUv.y * 0.88);

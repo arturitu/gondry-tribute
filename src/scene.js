@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=10';
-import { getSectionInfo } from './music.js?v=10';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=11';
+import { getSectionInfo } from './music.js?v=11';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -27,10 +27,10 @@ function createConcreteSideTexture() {
   c.height = h;
   const ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0.0, '#3a3d49');
-  g.addColorStop(0.55, '#252833');
-  g.addColorStop(0.82, '#11141e');
-  g.addColorStop(1.0, '#0a0d16');
+  g.addColorStop(0.0, '#363945');
+  g.addColorStop(0.52, '#20232e');
+  g.addColorStop(0.78, '#0c0f18');
+  g.addColorStop(1.0, '#06080f');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
@@ -280,7 +280,7 @@ export class GondryScene {
       metalness: 0.85,
     });
     const groundMat = new THREE.MeshBasicMaterial({
-      color: 0x0a0d16,
+      color: 0x06080f,
     });
 
     const hemi = new THREE.HemisphereLight(0x52699a, 0x3b2618, 1.3);
@@ -372,16 +372,15 @@ export class GondryScene {
       color: 0xb8c0d4,
     });
 
-    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Apartments + Flush 3D Concrete Side Walls)
-    // Note: front facade depth map displaces concrete wall forward to z ≈ +1.45, so side walls
-    // span from z = +1.40 (tucked flush into the front corner, ZERO gap!) back to z = -3.40.
+    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Apartments + Tight Left 3D Return Wall)
+    // Only the camera-facing left side wall is needed at 22° yaw; front edge sits flush at z ≈ +1.42
     const b1Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building1.width,
       LAYER_CONFIG.building1.height,
       64,
       112
     );
-    const b1SideGeo = new THREE.PlaneGeometry(4.8, LAYER_CONFIG.building1.height * 0.72);
+    const b1SideGeo = new THREE.PlaneGeometry(2.4, LAYER_CONFIG.building1.height * 0.74);
     this.pools.building1 = this._makePool(22, () => {
       const group = new THREE.Group();
       const mat = createBuildingMaterial({
@@ -394,25 +393,21 @@ export class GondryScene {
 
       const sideL = new THREE.Mesh(b1SideGeo, sideWallMat);
       sideL.rotation.y = -Math.PI / 2;
-      sideL.position.set(-LAYER_CONFIG.building1.width * 0.268, -LAYER_CONFIG.building1.height * 0.08, -1.0);
+      sideL.position.set(-LAYER_CONFIG.building1.width * 0.270, -LAYER_CONFIG.building1.height * 0.075, 0.22);
 
-      const sideR = new THREE.Mesh(b1SideGeo, sideWallMat);
-      sideR.rotation.y = Math.PI / 2;
-      sideR.position.set(LAYER_CONFIG.building1.width * 0.268, -LAYER_CONFIG.building1.height * 0.08, -1.0);
-
-      group.add(front, sideL, sideR);
+      group.add(front, sideL);
       group.userData.frontMat = mat;
       return group;
     });
 
-    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower + Flush 3D Concrete Side Walls)
+    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower + Tight Left 3D Return Wall)
     const b2Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building2.width,
       LAYER_CONFIG.building2.height,
       64,
       112
     );
-    const b2SideGeo = new THREE.PlaneGeometry(5.0, LAYER_CONFIG.building2.height * 0.68);
+    const b2SideGeo = new THREE.PlaneGeometry(2.4, LAYER_CONFIG.building2.height * 0.67);
     this.pools.building2 = this._makePool(18, () => {
       const group = new THREE.Group();
       const mat = createBuildingMaterial({
@@ -425,13 +420,9 @@ export class GondryScene {
 
       const sideL = new THREE.Mesh(b2SideGeo, sideWallMat);
       sideL.rotation.y = -Math.PI / 2;
-      sideL.position.set(-LAYER_CONFIG.building2.width * 0.270, -LAYER_CONFIG.building2.height * 0.10, -1.05);
+      sideL.position.set(-LAYER_CONFIG.building2.width * 0.276, -LAYER_CONFIG.building2.height * 0.115, 0.25);
 
-      const sideR = new THREE.Mesh(b2SideGeo, sideWallMat);
-      sideR.rotation.y = Math.PI / 2;
-      sideR.position.set(LAYER_CONFIG.building2.width * 0.270, -LAYER_CONFIG.building2.height * 0.10, -1.05);
-
-      group.add(front, sideL, sideR);
+      group.add(front, sideL);
       group.userData.frontMat = mat;
       return group;
     });
@@ -624,7 +615,7 @@ export class GondryScene {
         obj.position.set(xFinal, cfg.y + (scaleY - 1) * 4.6, zFinal);
 
         const mat = obj.userData.frontMat;
-        mat.uniforms.uFlipX.value = ev.variant > 0.5 ? 1.0 : 0.0;
+        mat.uniforms.uFlipX.value = (ev.type === 'building1' && ev.variant > 0.5) ? 1.0 : 0.0;
         mat.uniforms.uBeatGlow.value = hitPulse * (0.95 + ev.velocity * 0.45);
         const distFog = THREE.MathUtils.clamp(beatDelta * 0.025, 0.0, 0.45);
         mat.uniforms.uFogAmount.value = 0.12 + distFog;

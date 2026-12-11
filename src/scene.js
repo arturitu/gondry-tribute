@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=15';
-import { getSectionInfo } from './music.js?v=15';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=16';
+import { getSectionInfo } from './music.js?v=16';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -129,6 +129,8 @@ export class GondryScene {
     const files = {
       windowFrame:      './assets/window_frame.jpg',
       windowNormals:    './assets/window_normals.jpg',
+      windowFrameAlt:   './assets/window_frame_alt.jpg',
+      windowNormalsAlt: './assets/window_normals_alt.jpg',
       skyBackdrop:      './assets/sky_backdrop.jpg',
       pillar:           './assets/pillar.jpg',
       streetlamp:       './assets/streetlamp.jpg',
@@ -487,6 +489,13 @@ export class GondryScene {
     });
     const quad = new THREE.Mesh(quadGeo, this.windowMat);
     this.overlayScene.add(quad);
+  }
+
+  setWindowVariant(variant) {
+    if (!this.windowMat) return;
+    const isAlt = variant === 'alt';
+    this.windowMat.uniforms.uFrameMap.value = isAlt ? this.textures.windowFrameAlt : this.textures.windowFrame;
+    this.windowMat.uniforms.uNormalMap.value = isAlt ? this.textures.windowNormalsAlt : this.textures.windowNormals;
   }
 
   resize() {

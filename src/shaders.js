@@ -130,14 +130,14 @@ export function createBuildingMaterial({ colorMap, depthMap, normalMap }) {
         float lampSpec = pow(max(dot(N, halfLamp), 0.0), 24.0) * 0.35;
         lighting += vec3(1.0, 0.66, 0.28) * (lampDiff * 1.05 + lampSpec) * lampAtten * uLampLightIntensity;
 
-        // Subtle passing-train golden sheen across facades
+        // Cool fluorescent passing-train glow sweeping across facades
         if (uTrainLightIntensity > 0.01) {
           vec3 toTrain = uTrainLightPos - vWorldPos;
           float tDist = length(toTrain);
           vec3 tDir = toTrain / max(tDist, 0.001);
           float tAtten = 1.0 / (1.0 + 0.008 * tDist * tDist);
           float tDiff = max(dot(N, tDir), 0.0);
-          lighting += vec3(1.0, 0.78, 0.46) * tDiff * 1.05 * tAtten * uTrainLightIntensity;
+          lighting += vec3(0.76, 0.91, 1.0) * tDiff * 1.15 * tAtten * uTrainLightIntensity;
         }
 
         // Electric blue-white lightning flash illuminating top edges and 3D balcony normals
@@ -167,7 +167,7 @@ export function createBuildingMaterial({ colorMap, depthMap, normalMap }) {
 }
 
 // 2. Crisp Chroma-Keyed + Despilled Cutout Shader (Pillar, Streetlamp, Passing Train)
-export function createCutoutMaterial({ colorMap, emissiveBoost = 0.0, motionBlur = 0.0, fogAmount = 0.08 }) {
+export function createCutoutMaterial({ colorMap, emissiveBoost = 0.0, motionBlur = 0.0, fogAmount = 0.08, coolWindows = 0.0 }) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: true,
@@ -176,6 +176,7 @@ export function createCutoutMaterial({ colorMap, emissiveBoost = 0.0, motionBlur
       uColorMap: { value: colorMap },
       uEmissiveBoost: { value: emissiveBoost },
       uMotionBlur: { value: motionBlur },
+      uCoolWindows: { value: coolWindows },
       uFogColor: { value: new THREE.Color(0x1b2238) },
       uFogAmount: { value: fogAmount },
       uFlash: { value: 0.0 },
@@ -192,6 +193,7 @@ export function createCutoutMaterial({ colorMap, emissiveBoost = 0.0, motionBlur
       uniform sampler2D uColorMap;
       uniform float uEmissiveBoost;
       uniform float uMotionBlur;
+      uniform float uCoolWindows;
       uniform vec3 uFogColor;
       uniform float uFogAmount;
       uniform float uFlash;
@@ -215,9 +217,18 @@ export function createCutoutMaterial({ colorMap, emissiveBoost = 0.0, motionBlur
 
         if (c.a < 0.18) discard;
 
-        // Preserve glowing warm amber lights (sodium streetlamp head & metro passenger windows)
-        float warmGlow = smoothstep(0.55, 0.85, c.r) * smoothstep(0.12, 0.35, c.r - c.b);
-        vec3 col = c.rgb * (0.94 + uFlash * 0.22) + c.rgb * warmGlow * uEmissiveBoost;
+        // Detect warm glowing areas (sodium lamp head or metro passenger windows)
+        float warmGlow = smoothstep(0.48, 0.82, c.r) * smoothstep(0.10, 0.34, c.r - c.b);
+        vec3 baseRgb = c.rgb;
+        if (uCoolWindows > 0.5) {
+          // Shift passing metro carriage body slightly cool silver-blue & interior passenger windows to crisp cool fluorescent white!
+          float luma = dot(baseRgb, vec3(0.299, 0.587, 0.114));
+          vec3 coolBody = mix(baseRgb * vec3(0.84, 0.93, 1.06), vec3(luma) * vec3(0.86, 0.93, 1.04), 0.45);
+          vec3 coolWin  = vec3(luma * 1.12) * vec3(0.80, 0.93, 1.08);
+          baseRgb = mix(coolBody, coolWin, warmGlow);
+        }
+
+        vec3 col = baseRgb * (0.94 + uFlash * 0.22) + baseRgb * warmGlow * uEmissiveBoost;
         col = mix(col, uFogColor, uFogAmount * (1.0 - warmGlow * 0.8));
 
         gl_FragColor = vec4(col, c.a * uOpacity);
@@ -461,32 +472,26 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         vec3 skyDir = normalize(vec3((0.5 - vUv.x) * 1.6, (0.55 - vUv.y) * 1.2, 0.65));
         float skyDiff = max(dot(N, skyDir), 0.0);
 
-        vec3 trainLight = vec3(0.96, 0.78, 0.54) * (0.28 + lampDiff * 0.52 + lampSpec * 0.42) * uTrainFlash * 0.62;
-        vec3 boltLight  = vec3(0.76, 0.88, 1.0) * (0.32 + skyDiff * 1.15 + lampSpec * 0.48) * uLightning * 1.0;
+        // Dramatic cool-white fluorescent wash across cabin door, bevels & handrail when the oncoming train rushes past!
+        vec3 trainLight = vec3(0.78, 0.92, 1.0) * (0.65 + lampDiff * 1.45 + lampSpec * 1.15) * uTrainFlash * 1.55;
+        vec3 boltLight  = vec3(0.76, 0.88, 1.0) * (0.32 + skyDiff * 1.15 + lampSpec * 0.48) * uLightning * 1.25;
 
         vec3 base = keyed.rgb;
 
-        // Classic warm cabin (Window A)
-        vec3 warmRelit = base * (0.78 + skyDiff * 0.26)
-          + base * vec3(1.0, 0.72, 0.42) * (lampDiff * 0.36 + lampSpec * 0.30) * uLightIntensity
-          + vec3(1.0, 0.80, 0.56) * lampSpec * 0.16 * uLightIntensity
-          + base * trainLight
-          + base * boltLight;
-
-        // Cool white fluorescent metro interior (Window B) with dramatic 3D normal-map relief + vivid warm exterior sweeps!
+        // Permanent Cool White Fluorescent Metro Interior (Window B) contrasting with warm sunset outside
         vec3 coolBase = vec3(dot(base, vec3(0.28, 0.58, 0.14))) * vec3(0.90, 0.96, 1.05);
         coolBase = mix(base * vec3(0.84, 0.94, 1.08), coolBase, 0.52);
         vec3 cabinDir = normalize(vec3(-0.12, 0.88, 0.46)); // directional overhead fluorescent ceiling tube
         float cabinDiff = max(dot(N, cabinDir), 0.0);
         float cabinSpec = pow(max(dot(N, normalize(cabinDir + vec3(0.0, 0.0, 1.0))), 0.0), 22.0);
-        vec3 coolRelit = coolBase * (0.44 + cabinDiff * 0.68 + skyDiff * 0.16)
-          + vec3(0.88, 0.95, 1.0) * cabinSpec * 0.42
+        vec3 relit = coolBase * (0.42 + cabinDiff * 0.66 + skyDiff * 0.16)
+          + vec3(0.88, 0.95, 1.0) * cabinSpec * 0.40
           + coolBase * vec3(1.0, 0.72, 0.36) * (lampDiff * 0.62 + lampSpec * 0.52) * uLightIntensity
           + vec3(1.0, 0.78, 0.48) * lampSpec * 0.28 * uLightIntensity
-          + coolBase * trainLight * 1.15
-          + coolBase * boltLight * 1.25;
-
-        vec3 relit = mix(warmRelit, coolRelit, uCoolCabin) + vec3(grain);
+          + coolBase * trainLight
+          + vec3(0.82, 0.94, 1.0) * lampSpec * 0.55 * uTrainFlash
+          + coolBase * boltLight
+          + vec3(grain);
 
         vec3 finalOut = mix(glassView, clamp(relit, 0.0, 1.0), keyed.a);
         gl_FragColor = vec4(finalOut, 1.0);

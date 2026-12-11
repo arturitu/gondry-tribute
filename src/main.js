@@ -1,5 +1,5 @@
-import { GondryScene } from './scene.js?v=18';
-import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=18';
+import { GondryScene } from './scene.js?v=19';
+import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=19';
 
 const canvas = document.getElementById('webgl');
 const overlay = document.getElementById('overlay');
@@ -71,17 +71,6 @@ const inspiredLink = document.getElementById('inspired-link');
 if (inspiredLink) {
   inspiredLink.addEventListener('click', (e) => e.stopPropagation());
 }
-
-// Provisional Window A / Window B live comparison buttons
-const winButtons = document.querySelectorAll('.win-btn');
-winButtons.forEach((btn) => {
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const variant = btn.dataset.win;
-    scene.setWindowVariant(variant);
-    winButtons.forEach((b) => b.classList.toggle('active', b === btn));
-  });
-});
 
 overlay.addEventListener('click', startExperience);
 overlay.addEventListener('keydown', (e) => {

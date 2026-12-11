@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=18';
-import { getSectionInfo } from './music.js?v=18';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=19';
+import { getSectionInfo } from './music.js?v=19';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
@@ -14,7 +14,7 @@ const TRAIN_SPEED = 8.6; // world units per beat
 const LAYER_CONFIG = {
   pillar:     { z: -12.0, speed: TRAIN_SPEED, width: 4.2,  height: 8.4,  y: -0.35 },
   streetlamp: { z: -15.5, speed: TRAIN_SPEED, width: 3.5,  height: 6.8,  y: -0.45 },
-  train:      { z: -18.2, speed: 13.5,        width: 15.8, height: 8.9,  y: -2.55 }, // grounded directly on parallel rails!
+  train:      { z: -15.8, speed: 13.5,        width: 14.8, height: 8.4,  y: -2.15 }, // closer visceral crossing on parallel track!
   building1:  { z: -35.5, speed: TRAIN_SPEED, width: 7.4,  height: 13.2, y: -0.75 },
   building2:  { z: -40.5, speed: TRAIN_SPEED, width: 8.4,  height: 15.0, y: -0.25 },
 };
@@ -214,10 +214,8 @@ export class GondryScene {
   async loadAssets(onProgress) {
     const loader = new THREE.TextureLoader();
     const files = {
-      windowFrame:      './assets/window_frame.jpg',
-      windowNormals:    './assets/window_normals.jpg',
-      windowFrameAlt:   './assets/window_frame_alt.jpg',
-      windowNormalsAlt: './assets/window_normals_alt.jpg',
+      windowFrame:      './assets/window_frame_alt.jpg',
+      windowNormals:    './assets/window_normals_alt.jpg',
       skyBackdrop:      './assets/sky_backdrop.jpg',
       pillar:           './assets/pillar.jpg',
       streetlamp:       './assets/streetlamp.jpg',
@@ -534,13 +532,14 @@ export class GondryScene {
       return group;
     });
 
-    // Pool: Passing Elevated Metro Train (6 coupled carriages for a majestic ~4s musical crossing!)
+    // Pool: Passing Elevated Metro Train (6 coupled carriages with cool fluorescent passenger windows!)
     const trainGeo = new THREE.PlaneGeometry(LAYER_CONFIG.train.width, LAYER_CONFIG.train.height);
     const trainMat = createCutoutMaterial({
       colorMap: this.textures.passingTrain,
-      emissiveBoost: 0.95,
-      motionBlur: 0.0055,
-      fogAmount: 0.05,
+      emissiveBoost: 0.88,
+      motionBlur: 0.007,
+      fogAmount: 0.04,
+      coolWindows: 1.0,
     });
     this.pools.train = this._makePool(3, () => {
       const group = new THREE.Group();
@@ -594,14 +593,6 @@ export class GondryScene {
     });
     const quad = new THREE.Mesh(quadGeo, this.windowMat);
     this.overlayScene.add(quad);
-  }
-
-  setWindowVariant(variant) {
-    if (!this.windowMat) return;
-    const isAlt = variant === 'alt';
-    this.windowMat.uniforms.uFrameMap.value = isAlt ? this.textures.windowFrameAlt : this.textures.windowFrame;
-    this.windowMat.uniforms.uNormalMap.value = isAlt ? this.textures.windowNormalsAlt : this.textures.windowNormals;
-    this.windowMat.uniforms.uCoolCabin.value = isAlt ? 1.0 : 0.0;
   }
 
   resize() {

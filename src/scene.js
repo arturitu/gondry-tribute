@@ -1,21 +1,20 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=3';
-import { getSectionInfo } from './music.js?v=3';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=4';
+import { getSectionInfo } from './music.js?v=4';
 
-// 3/4 forward perspective angle (window frame is mirrored horizontally to match 100%!)
-// Looking 35° ahead along the elevated viaduct (+X) so you see 2–3 bars of musical
-// architecture approaching from the distance like a living musical score in 9:16.
-const CAMERA_YAW = 0.61; // radians (~35°)
+// Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
+// along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
+const CAMERA_YAW = 0.38; // radians (~22°)
 const TAN_YAW = Math.tan(CAMERA_YAW);
 
 // All static city/viaduct objects share the EXACT same physical train speed so Three.js
 // 3D perspective produces 100% real optical parallax while every layer crosses center at beatDelta = 0.
-const TRAIN_SPEED = 9.0; // world units per beat
+const TRAIN_SPEED = 8.6; // world units per beat
 
 const LAYER_CONFIG = {
   pillar:     { z: -12.0, speed: TRAIN_SPEED, width: 4.2,  height: 8.4,  y: -0.35 },
   streetlamp: { z: -15.5, speed: TRAIN_SPEED, width: 3.5,  height: 6.8,  y: -0.45 },
-  train:      { z: -18.5, speed: 13.5,        width: 15.8, height: 8.9,  y: -1.35 }, // longer 6-carriage ~4s crossing!
+  train:      { z: -18.2, speed: 13.5,        width: 15.8, height: 8.9,  y: -2.55 }, // grounded directly on parallel rails!
   building1:  { z: -35.5, speed: TRAIN_SPEED, width: 7.4,  height: 13.2, y: -0.75 },
   building2:  { z: -40.5, speed: TRAIN_SPEED, width: 8.4,  height: 15.0, y: -0.25 },
 };
@@ -230,11 +229,11 @@ export class GondryScene {
     });
     this.pools.pillar = this._makePool(22, () => new THREE.Mesh(pillarGeo, pillarMat));
 
-    // Pool: Sodium Streetlamps (Offbeat Hi-Hats) with reactive warm amber flare
+    // Pool: Sodium Streetlamps (Offbeat Hi-Hats) with tight, subtle 35mm film halation (no cartoonish orb)
     const lampGeo = new THREE.PlaneGeometry(LAYER_CONFIG.streetlamp.width, LAYER_CONFIG.streetlamp.height);
     const lampMat = createCutoutMaterial({
       colorMap: this.textures.streetlamp,
-      emissiveBoost: 0.85,
+      emissiveBoost: 0.72,
       motionBlur: 0.0015,
       fogAmount: 0.09,
     });
@@ -243,52 +242,88 @@ export class GondryScene {
       const mesh = new THREE.Mesh(lampGeo, lampMat);
       const glowMat = new THREE.SpriteMaterial({
         map: lampGlowTex,
-        color: 0xffb358,
+        color: 0xffa84c,
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.82,
+        opacity: 0.24,
       });
       const glow = new THREE.Sprite(glowMat);
-      glow.position.set(-0.82, 2.9, 0.15);
-      glow.scale.set(2.2, 2.2, 1);
+      glow.position.set(-0.82, 2.86, 0.12);
+      glow.scale.set(0.78, 0.48, 1);
       group.add(mesh, glow);
       group.userData.glow = glow;
       return group;
     });
 
-    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Apartments -> Guitar Pluck)
+    // Shared 3D weathered dusk concrete side-wall material so buildings have real architectural depth at 3/4 angle
+    const sideWallMat = new THREE.MeshStandardMaterial({
+      color: 0x262933,
+      roughness: 0.92,
+      metalness: 0.05,
+    });
+
+    // Pool: Building 1 (Depth-Displaced + Normal-Relit 2.5D Apartments + 3D Extruded Side Walls)
     const b1Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building1.width,
       LAYER_CONFIG.building1.height,
       64,
       112
     );
+    const b1SideGeo = new THREE.PlaneGeometry(5.2, LAYER_CONFIG.building1.height * 0.74);
     this.pools.building1 = this._makePool(22, () => {
+      const group = new THREE.Group();
       const mat = createBuildingMaterial({
         colorMap: this.textures.building1,
         depthMap: this.textures.building1Depth,
         normalMap: this.textures.building1Normals,
       });
       mat.uniforms.uDepthScale.value = 1.9;
-      return new THREE.Mesh(b1Geo, mat);
+      const front = new THREE.Mesh(b1Geo, mat);
+
+      // Left & right 3D side walls flush behind the facade edges
+      const sideL = new THREE.Mesh(b1SideGeo, sideWallMat);
+      sideL.rotation.y = -Math.PI / 2;
+      sideL.position.set(-LAYER_CONFIG.building1.width * 0.275, -LAYER_CONFIG.building1.height * 0.06, -2.65);
+
+      const sideR = new THREE.Mesh(b1SideGeo, sideWallMat);
+      sideR.rotation.y = Math.PI / 2;
+      sideR.position.set(LAYER_CONFIG.building1.width * 0.275, -LAYER_CONFIG.building1.height * 0.06, -2.65);
+
+      group.add(front, sideL, sideR);
+      group.userData.frontMat = mat;
+      return group;
     });
 
-    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower -> Counter-Melody)
+    // Pool: Building 2 (Depth-Displaced + Normal-Relit Brutalist Tower + 3D Extruded Side Walls)
     const b2Geo = new THREE.PlaneGeometry(
       LAYER_CONFIG.building2.width,
       LAYER_CONFIG.building2.height,
       64,
       112
     );
+    const b2SideGeo = new THREE.PlaneGeometry(5.6, LAYER_CONFIG.building2.height * 0.71);
     this.pools.building2 = this._makePool(18, () => {
+      const group = new THREE.Group();
       const mat = createBuildingMaterial({
         colorMap: this.textures.building2,
         depthMap: this.textures.building2Depth,
         normalMap: this.textures.building2Normals,
       });
       mat.uniforms.uDepthScale.value = 2.0;
-      return new THREE.Mesh(b2Geo, mat);
+      const front = new THREE.Mesh(b2Geo, mat);
+
+      const sideL = new THREE.Mesh(b2SideGeo, sideWallMat);
+      sideL.rotation.y = -Math.PI / 2;
+      sideL.position.set(-LAYER_CONFIG.building2.width * 0.275, -LAYER_CONFIG.building2.height * 0.08, -2.85);
+
+      const sideR = new THREE.Mesh(b2SideGeo, sideWallMat);
+      sideR.rotation.y = Math.PI / 2;
+      sideR.position.set(LAYER_CONFIG.building2.width * 0.275, -LAYER_CONFIG.building2.height * 0.08, -2.85);
+
+      group.add(front, sideL, sideR);
+      group.userData.frontMat = mat;
+      return group;
     });
 
     // Pool: Passing Elevated Metro Train (6 coupled carriages for a majestic ~4s musical crossing!)
@@ -430,12 +465,13 @@ export class GondryScene {
         obj.position.set(x, cfg.y, cfg.z);
       } else if (ev.type === 'streetlamp') {
         obj.position.set(x, cfg.y, cfg.z);
-        // Flare sodium lamp glow crisply right on the hi-hat hit!
+        // Subtle 35mm film halation pulse right on the hi-hat hit (no cartoonish orb)
         const glow = obj.userData.glow;
         if (glow) {
-          const s = 2.0 + hitPulse * 1.45;
-          glow.scale.set(s, s, 1);
-          glow.material.opacity = 0.65 + hitPulse * 0.35;
+          const sx = 0.78 + hitPulse * 0.34;
+          const sy = 0.48 + hitPulse * 0.20;
+          glow.scale.set(sx, sy, 1);
+          glow.material.opacity = 0.22 + hitPulse * 0.24;
         }
         if (Math.abs(beatDelta) < closestLampBeatDist) {
           closestLampBeatDist = Math.abs(beatDelta);
@@ -444,7 +480,7 @@ export class GondryScene {
       } else if (ev.type === 'train') {
         obj.position.set(x, cfg.y, cfg.z);
         const env = Math.max(0, 1.0 - Math.abs(beatDelta) / 3.2);
-        // Subtle rhythmic golden window pulse matching the 8th-note musical carriage swell
+        // Subtle rhythmic golden window pulse matching the 16th-note musical carriage rush
         const carriagePulse = 0.68 + 0.32 * Math.sin(currentBeat * Math.PI * 4.0);
         const proximity = env * carriagePulse;
         if (proximity > trainFlash) {
@@ -458,20 +494,17 @@ export class GondryScene {
         const scaleX = 0.94 + ev.variant * 0.12;
         const zOffset = (ev.variant - 0.5) * 3.0;
         const zFinal = cfg.z + zOffset;
-        // Re-center xPlayhead for zFinal so beatDelta = 0 is still dead-center!
         const xFinal = -zFinal * TAN_YAW + beatDelta * cfg.speed;
 
         obj.scale.set(scaleX, scaleY, 1);
         obj.position.set(xFinal, cfg.y + (scaleY - 1) * 4.6, zFinal);
 
-        // Update custom Nano Banana 3 depth + normal relighting shader
-        const mat = obj.material;
+        // Update custom Nano Banana 3 depth + normal relighting shader on front facade
+        const mat = obj.userData.frontMat;
         mat.uniforms.uFlipX.value = ev.variant > 0.5 ? 1.0 : 0.0;
-        // Lit windows glow warmly right on the exact pluck/synth trigger!
         mat.uniforms.uBeatGlow.value = hitPulse * (0.95 + ev.velocity * 0.45);
-        // Atmospheric perspective haze increases naturally with distance along the 3/4 corridor
-        const distFog = THREE.MathUtils.clamp(beatDelta * 0.028, 0.0, 0.48);
-        mat.uniforms.uFogAmount.value = 0.14 + distFog;
+        const distFog = THREE.MathUtils.clamp(beatDelta * 0.025, 0.0, 0.45);
+        mat.uniforms.uFogAmount.value = 0.12 + distFog;
         const warmShift = 0.94 + ev.variant * 0.12;
         mat.uniforms.uTint.value.setRGB(warmShift, 0.97, 1.05 - ev.variant * 0.1);
       }
@@ -482,10 +515,10 @@ export class GondryScene {
     const lampPlayheadX = -LAYER_CONFIG.streetlamp.z * TAN_YAW;
     for (const key of ['building1', 'building2']) {
       for (let i = 0; i < used[key]; i++) {
-        const u = this.pools[key][i].material.uniforms;
+        const u = this.pools[key][i].userData.frontMat.uniforms;
         u.uLampLightPos.value.set(lampPlayheadX + closestLampX, 2.0, LAYER_CONFIG.streetlamp.z);
         u.uLampLightIntensity.value = lampIntensity;
-        u.uTrainLightPos.value.set(trainLightX, -1.0, LAYER_CONFIG.train.z);
+        u.uTrainLightPos.value.set(trainLightX, -2.0, LAYER_CONFIG.train.z);
         u.uTrainLightIntensity.value = trainFlash * 1.6;
       }
     }

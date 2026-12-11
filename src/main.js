@@ -1,5 +1,5 @@
-import { GondryScene } from './scene.js?v=3';
-import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=3';
+import { GondryScene } from './scene.js?v=4';
+import { StarGuitarAudio, getStepEvents, STEPS_PER_BEAT } from './music.js?v=4';
 
 const canvas = document.getElementById('webgl');
 const overlay = document.getElementById('overlay');
@@ -29,6 +29,11 @@ scene
     statusText.textContent = 'ERROR LOADING ASSETS';
   });
 
+function showPausedState() {
+  statusText.textContent = 'PAUSED — TAP TO RESUME';
+  overlay.classList.remove('hidden');
+}
+
 async function startExperience() {
   if (!scene.ready) return;
   if (!started) {
@@ -57,8 +62,7 @@ audioToggle.addEventListener('click', () => {
   if (!started) return;
   audio.toggle();
   if (!audio.isPlaying) {
-    statusText.textContent = 'PAUSED — TAP TO RESUME';
-    overlay.classList.remove('hidden');
+    showPausedState();
   } else {
     overlay.classList.add('hidden');
   }
@@ -69,6 +73,20 @@ overlay.addEventListener('click', () => {
   if (started && !audio.isPlaying) {
     audio.start();
     overlay.classList.add('hidden');
+  }
+});
+
+// Auto-pause cleanly if the user switches tabs or leaves the browser app
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && started && audio.isPlaying) {
+    audio.pause();
+    showPausedState();
+  }
+});
+window.addEventListener('pagehide', () => {
+  if (started && audio.isPlaying) {
+    audio.pause();
+    showPausedState();
   }
 });
 

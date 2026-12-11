@@ -5,7 +5,7 @@
 export const BPM = 116;
 export const SECONDS_PER_BEAT = 60 / BPM;
 export const STEPS_PER_BEAT = 4; // 16th-note resolution
-export const LOOP_BARS = 64;
+export const LOOP_BARS = 32;
 export const LOOP_BEATS = LOOP_BARS * 4;
 
 function hash01(n) {
@@ -37,25 +37,25 @@ const HAT_OFFBEAT         = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0];
 // Warm bassline
 const BASS_PATTERN        = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0];
 
-// Gondry-style gradual instrument reveal across 64 bars:
-//   0-3  : Pillars only (= kick 1-2-3-4)
-//   4-7  : + Streetlamps (= offbeat hi-hats)
-//   8-11 : + Building 1 (= spaced 3-note guitar pluck riff)
-//  12-15 : + Building 2 (= call-and-response neon tower + snare)
-//  16-31 : + Passing Express Train every 4 bars (= Doppler whoosh)
-//  32-39 : Blue Hour Breakdown (kick & lamps drop out -> solo floating buildings)
-//  40-55 : Full Living Score Climax
-//  56-63 : Horizon Outro -> seamless loop
+// Tight 32-bar (~66s) Gondry-style journey that loops seamlessly back to the simple pillars landscape:
+//   0-1  : Pillars only (= kick 1-2-3-4, simple open twilight sky)
+//   2-5  : + Streetlamps enter early! (= offbeat hi-hats)
+//   6-9  : + Building 1 (= spaced 3-note guitar pluck riff + warm bass)
+//  10-13 : + Building 2 (= call-and-response neon tower + snare)
+//  14-21 : + Passing Express Train every 4 bars (= rhythmic chord rush)
+//  22-25 : Blue Hour Breakdown (kick & lamps drop out -> solo floating glowing buildings)
+//  26-29 : Full Living Score Climax + Passing Train
+//  30-31 : Clean Outro -> strips back to simple pillars so Bar 32 loops seamlessly to Bar 0!
 export function getSectionInfo(barFloat) {
   const bar = ((Math.floor(barFloat) % LOOP_BARS) + LOOP_BARS) % LOOP_BARS;
-  if (bar < 4)  return { index: 0, name: 'pillars',    intensity: 0.38, kick: true,  hats: 0, arpA: 0, arpB: false, bass: false, snare: false, trains: false };
-  if (bar < 8)  return { index: 1, name: 'lamps',      intensity: 0.52, kick: true,  hats: 1, arpA: 0, arpB: false, bass: false, snare: false, trains: false };
-  if (bar < 12) return { index: 2, name: 'apartments', intensity: 0.68, kick: true,  hats: 1, arpA: 1, arpB: false, bass: true,  snare: false, trains: false };
-  if (bar < 16) return { index: 3, name: 'towers',     intensity: 0.82, kick: true,  hats: 1, arpA: 1, arpB: true,  bass: true,  snare: true,  trains: false };
-  if (bar < 32) return { index: 4, name: 'crossing',   intensity: 0.94, kick: true,  hats: 1, arpA: 1, arpB: true,  bass: true,  snare: true,  trains: true  };
-  if (bar < 40) return { index: 5, name: 'blue_hour',  intensity: 0.45, kick: false, hats: 0, arpA: 1, arpB: false, bass: false, snare: false, trains: false };
-  if (bar < 56) return { index: 6, name: 'climax',     intensity: 1.00, kick: true,  hats: 1, arpA: 2, arpB: true,  bass: true,  snare: true,  trains: true  };
-  return               { index: 7, name: 'horizon',    intensity: 0.55, kick: true,  hats: 1, arpA: 1, arpB: false, bass: true,  snare: false, trains: false };
+  if (bar < 2)  return { index: 0, name: 'pillars',    intensity: 0.38, kick: true,  hats: 0, arpA: 0, arpB: false, bass: false, snare: false, trains: false };
+  if (bar < 6)  return { index: 1, name: 'lamps',      intensity: 0.54, kick: true,  hats: 1, arpA: 0, arpB: false, bass: false, snare: false, trains: false };
+  if (bar < 10) return { index: 2, name: 'apartments', intensity: 0.70, kick: true,  hats: 1, arpA: 1, arpB: false, bass: true,  snare: false, trains: false };
+  if (bar < 14) return { index: 3, name: 'towers',     intensity: 0.84, kick: true,  hats: 1, arpA: 1, arpB: true,  bass: true,  snare: true,  trains: false };
+  if (bar < 22) return { index: 4, name: 'crossing',   intensity: 0.96, kick: true,  hats: 1, arpA: 1, arpB: true,  bass: true,  snare: true,  trains: true  };
+  if (bar < 26) return { index: 5, name: 'blue_hour',  intensity: 0.46, kick: false, hats: 0, arpA: 1, arpB: false, bass: false, snare: false, trains: false };
+  if (bar < 30) return { index: 6, name: 'climax',     intensity: 1.00, kick: true,  hats: 1, arpA: 2, arpB: true,  bass: true,  snare: true,  trains: true  };
+  return               { index: 7, name: 'outro',      intensity: 0.42, kick: true,  hats: 0, arpA: 0, arpB: false, bass: false, snare: false, trains: false };
 }
 
 // Pure deterministic generator: every visual element maps 1:1 to a musical note/hit
@@ -557,43 +557,42 @@ export class StarGuitarAudio {
     });
   }
 
-  // Musically integrated 2-bar passing train: tempo-locked gated harmonic swell + subtle filtered air sweep
+  // Musically integrated 2-bar passing train: driving 16th-note rhythmic chord pump + octave shimmer rush
   _playPassingTrain(time, chordMidis) {
-    const leadIn = SECONDS_PER_BEAT * 2.2;
-    const tailOut = SECONDS_PER_BEAT * 2.6;
+    const leadIn = SECONDS_PER_BEAT * 2.0;
+    const tailOut = SECONDS_PER_BEAT * 2.5;
     const startAt = Math.max(this.ctx.currentTime, time - leadIn);
     const endAt = time + tailOut;
-    const totalDur = endAt - startAt;
 
-    // 1. Harmonic synth chord swell swept smoothly with a resonant lowpass/bandpass filter
+    // Resonant lowpass filter sweeping open cleanly as the train approaches, then closing
     const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 1.9;
-    filter.frequency.setValueAtTime(260, startAt);
-    filter.frequency.exponentialRampToValueAtTime(2100, time);
-    filter.frequency.exponentialRampToValueAtTime(220, endAt);
+    filter.type = 'lowpass';
+    filter.Q.value = 3.2;
+    filter.frequency.setValueAtTime(320, startAt);
+    filter.frequency.exponentialRampToValueAtTime(3400, time);
+    filter.frequency.exponentialRampToValueAtTime(280, endAt);
 
-    // 2. Rhythmic 16th-note carriage-window pulse (LFO tremolo locked to BPM!)
+    // Tempo-locked 16th-note trance/big-beat gate synced to the passing carriage windows!
     const gate = this.ctx.createGain();
-    gate.gain.setValueAtTime(0.62, startAt);
+    gate.gain.setValueAtTime(0.55, startAt);
     const lfo = this.ctx.createOscillator();
     const lfoDepth = this.ctx.createGain();
-    lfo.type = 'sine';
-    lfo.frequency.value = (BPM / 60) * 2.0; // 8th-note rhythmic carriage pulse
-    lfoDepth.gain.value = 0.34;
+    lfo.type = 'sawtooth';
+    lfo.frequency.value = (BPM / 60) * 4.0; // crisp 16th-note rhythmic pump
+    lfoDepth.gain.value = 0.42;
     lfo.connect(lfoDepth);
     lfoDepth.connect(gate.gain);
 
-    // 3. Smooth overall bell-curve envelope peaking right as the train crosses center
+    // Musical swell envelope that genuinely lifts the track
     const env = this.ctx.createGain();
     env.gain.setValueAtTime(0.0001, startAt);
-    env.gain.linearRampToValueAtTime(0.11, time);
+    env.gain.linearRampToValueAtTime(0.18, time);
     env.gain.exponentialRampToValueAtTime(0.0001, endAt);
 
-    // 4. Slow stereo sweep from right (+0.85) to left (-0.85) matching the 6 carriages
+    // Stereo sweep matching the train crossing right-to-left
     const pan = this.ctx.createStereoPanner();
-    pan.pan.setValueAtTime(0.85, startAt);
-    pan.pan.linearRampToValueAtTime(-0.85, endAt);
+    pan.pan.setValueAtTime(0.75, startAt);
+    pan.pan.linearRampToValueAtTime(-0.75, endAt);
 
     filter.connect(gate);
     gate.connect(env);
@@ -601,29 +600,19 @@ export class StarGuitarAudio {
     pan.connect(this.compressor);
     pan.connect(this.delayInput);
 
-    // Warm harmonic chord voices (octave up shimmer so it blends like a Chemical Brothers riser!)
+    // Lush detuned chord + high octave shimmer (pure Chemical Brothers rush!)
     const notes = chordMidis && chordMidis.length ? chordMidis.slice(0, 4) : [57, 60, 64, 67];
     notes.forEach((m, i) => {
       const osc = this.ctx.createOscillator();
-      osc.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(midiToFreq(m + 12) * (1 + (i - 1.5) * 0.002), startAt);
+      osc.type = 'sawtooth';
+      const oct = i >= 2 ? 12 : 0;
+      osc.frequency.setValueAtTime(midiToFreq(m + oct) * (1 + (i - 1.5) * 0.0025), startAt);
       osc.connect(filter);
       osc.start(startAt);
       osc.stop(endAt + 0.05);
     });
 
-    // Subtle airy rail texture tucked underneath the chord (never harsh SFX)
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = this.noiseBuffer;
-    noise.loop = true;
-    const noiseGain = this.ctx.createGain();
-    noiseGain.gain.value = 0.24;
-    noise.connect(noiseGain);
-    noiseGain.connect(filter);
-
     lfo.start(startAt);
     lfo.stop(endAt + 0.05);
-    noise.start(startAt);
-    noise.stop(startAt + totalDur + 0.05);
   }
 }

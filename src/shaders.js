@@ -113,47 +113,47 @@ export function createBuildingMaterial({ colorMap, depthMap, normalMap }) {
         float cyanNeon = smoothstep(0.55, 0.85, albedo.b) * smoothstep(0.45, 0.78, albedo.g) * (1.0 - smoothstep(0.35, 0.65, albedo.r));
         float emissiveMask = clamp(warmWindow + cyanNeon * 1.4, 0.0, 1.0);
 
-        // Base twilight ambient preserving Nano Banana 3's true blue-hour film exposure
-        vec3 skyAmbient = mix(vec3(0.76, 0.68, 0.64), vec3(0.84, 0.90, 1.06), N.y * 0.5 + 0.5);
+        // Base rainy overcast blue-grey ambient (muted, realistic 35mm film grade)
+        vec3 skyAmbient = mix(vec3(0.68, 0.70, 0.74), vec3(0.76, 0.80, 0.88), N.y * 0.5 + 0.5);
         vec3 duskSunDir = normalize(vec3(-0.45, 0.38, 0.80));
         float duskDiff = max(dot(N, duskSunDir), 0.0);
-        vec3 lighting = skyAmbient * 0.84 + vec3(0.45, 0.36, 0.30) * duskDiff * 0.38;
+        vec3 lighting = skyAmbient * 0.84 + vec3(0.32, 0.33, 0.36) * duskDiff * 0.34;
 
-        // Dynamic sodium streetlamp relighting using real 3D normals
+        // Subtle muted tungsten streetlamp relighting using real 3D normals
         vec3 toLamp = uLampLightPos - vWorldPos;
         float lampDist = length(toLamp);
         vec3 lampDir = toLamp / max(lampDist, 0.001);
-        float lampAtten = 1.0 / (1.0 + 0.008 * lampDist * lampDist);
+        float lampAtten = 1.0 / (1.0 + 0.010 * lampDist * lampDist);
         float lampDiff = max(dot(N, lampDir), 0.0);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         vec3 halfLamp = normalize(lampDir + viewDir);
-        float lampSpec = pow(max(dot(N, halfLamp), 0.0), 22.0) * 0.38;
-        lighting += vec3(1.0, 0.64, 0.26) * (lampDiff * 1.15 + lampSpec) * lampAtten * uLampLightIntensity;
+        float lampSpec = pow(max(dot(N, halfLamp), 0.0), 26.0) * 0.28;
+        lighting += vec3(0.92, 0.78, 0.62) * (lampDiff * 0.72 + lampSpec) * lampAtten * uLampLightIntensity;
 
-        // Dynamic passing-train golden glow sweeping across facades
+        // Subtle desaturated passing-train sheen across facades
         if (uTrainLightIntensity > 0.01) {
           vec3 toTrain = uTrainLightPos - vWorldPos;
           float tDist = length(toTrain);
           vec3 tDir = toTrain / max(tDist, 0.001);
-          float tAtten = 1.0 / (1.0 + 0.007 * tDist * tDist);
+          float tAtten = 1.0 / (1.0 + 0.009 * tDist * tDist);
           float tDiff = max(dot(N, tDir), 0.0);
-          lighting += vec3(1.0, 0.78, 0.44) * tDiff * 1.45 * tAtten * uTrainLightIntensity;
+          lighting += vec3(0.88, 0.82, 0.72) * tDiff * 0.68 * tAtten * uTrainLightIntensity;
         }
 
-        // Electric blue-white lightning flash illuminating top edges and 3D balcony normals
+        // Electric cool-white lightning flash illuminating top edges and 3D balcony normals
         if (uLightning > 0.01) {
           vec3 boltDir = normalize(vec3(0.15, 0.82, 0.55));
           float boltDiff = max(dot(N, boltDir), 0.0);
-          lighting += vec3(0.76, 0.88, 1.0) * (0.28 + boltDiff * 1.35) * uLightning;
+          lighting += vec3(0.82, 0.88, 0.96) * (0.25 + boltDiff * 1.15) * uLightning;
         }
 
         // Compose shaded facade + emissive lit windows (pulsing subtly on its musical beat)
         vec3 litColor = albedo * lighting;
-        vec3 emissiveColor = albedo * (1.28 + uBeatGlow * 0.58);
-        vec3 finalCol = mix(litColor, emissiveColor, emissiveMask * 0.85);
+        vec3 emissiveColor = albedo * (1.18 + uBeatGlow * 0.45);
+        vec3 finalCol = mix(litColor, emissiveColor, emissiveMask * 0.82);
 
-        // Subtle atmospheric blue-hour haze (flashes slightly brighter during lightning)
-        vec3 fogCol = mix(uFogColor, vec3(0.55, 0.68, 0.88), uLightning * 0.45);
+        // Overcast rainy slate-grey atmospheric haze
+        vec3 fogCol = mix(vec3(0.16, 0.18, 0.23), vec3(0.56, 0.62, 0.72), uLightning * 0.45);
         finalCol = mix(finalCol, fogCol, uFogAmount);
 
         gl_FragColor = vec4(finalCol, alpha);
@@ -279,76 +279,83 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         return fract((p3.xx + p3.yz) * p3.zy);
       }
 
-      // Layer A: Static micro-droplets clinging to the glass (lens refraction like photo 1)
+      // Layer A: Fine, natural static micro-droplets (pure refraction + subtle crescent highlight, NO white donut ring)
       vec3 staticDropsLayer(vec2 uv, float scale, float t) {
         vec2 st = uv * vec2(scale * 0.5625, scale);
         vec2 id = floor(st);
         vec2 gv = fract(st) - 0.5;
         vec2 rnd = hash22(id);
 
-        // Keep glass mostly clear (~42% cells have a crisp bead) so cityscape shines cleanly
-        if (rnd.x > 0.42) return vec3(0.0);
+        if (rnd.x > 0.34) return vec3(0.0);
 
-        vec2 center = (rnd - 0.5) * 0.58;
-        // Subtle bead vibration on kick beat
-        center.x -= uKickBump * 0.09;
+        vec2 center = (rnd - 0.5) * 0.62;
         vec2 d = gv - center;
-        // Slightly wind-elongated teardrop shape
-        d.x *= 0.86;
-        float radius = 0.08 + rnd.y * 0.14;
+        d.x *= 0.82; // slightly wind-stretched teardrop
+        float radius = 0.045 + rnd.y * 0.075;
         float dist = length(d);
 
-        // Lifecycle gentle fade in/out so droplets feel alive
-        float life = sin(fract(t * 0.035 + rnd.x * 7.3) * 3.14159);
-        float mask = smoothstep(radius, radius * 0.42, dist) * smoothstep(0.0, 0.15, life);
+        float life = sin(fract(t * 0.02 + rnd.x * 9.1) * 3.14159);
+        float mask = smoothstep(radius, radius * 0.35, dist) * smoothstep(0.0, 0.18, life);
+        // Smooth dome normal for clean lens refraction
         vec2 normal2d = (d / max(radius, 0.001)) * mask;
         return vec3(normal2d, mask);
       }
 
-      // Layer B: Wind-driven diagonal rivulets streaming right->left-down with train inertia (like photo 2!)
-      vec3 windRivuletLayer(vec2 uv, float cols, float speed, float t) {
-        // Rotate UV by ~24° so water streams backward-downward from train airspeed + gravity
-        float ca = 0.9135, sa = 0.4067;
-        vec2 ruv = vec2(uv.x * ca + uv.y * sa, -uv.x * sa + uv.y * ca);
-        // Aspect-corrected cells stretched along the horizontal wind-stream axis
-        vec2 aspect = vec2(cols * 0.34, cols * 1.45);
-        vec2 st = ruv * aspect;
+      // Layer B: Continuous, ultra-long organic diagonal water rivulets (zero cell clipping, zero jumps!)
+      vec3 longRivulets(vec2 uv, float t) {
+        vec2 totalN = vec2(0.0);
+        float totalM = 0.0;
 
-        // Stream flows right -> left (+x moves leftward in screen space)
-        float colId = floor(st.y);
-        float colRand = hash12(vec2(colId, cols));
-        if (colRand > 0.48) return vec3(0.0);
+        // 6 distinct long meandering water streams crossing the full window width at varied angles & thicknesses
+        for (int i = 0; i < 6; i++) {
+          float fi = float(i);
+          float seed = fi * 1.73 + 0.41;
+          float yBase = 0.14 + fi * 0.145 + sin(seed * 7.0) * 0.03;
+          float slope = 0.24 + fract(sin(seed * 13.7) * 43758.5) * 0.22; // varied wind-inertia angles (14°..25°)
+          float width = 0.0038 + fract(sin(seed * 29.3) * 19341.2) * 0.0042; // thin hairline to fuller stream
+          float speed = 0.065 + fract(sin(seed * 41.1) * 12983.7) * 0.075;
 
-        float streamT = t * speed * (0.72 + colRand * 0.55) + colRand * 19.0;
-        // Organic stick-slip hesitation as drops push against glass friction
-        float slip = streamT + sin(streamT * 2.3) * 0.28 + uKickBump * 0.15;
-        st.x += slip;
+          // Multi-frequency organic meandering path across the glass (right -> left-down)
+          float pathY = yBase + (uv.x - 0.5) * slope
+            + sin(uv.x * (5.2 + fi * 1.3) + seed * 10.0) * 0.018
+            + sin(uv.x * (12.5 + fi * 2.1) - seed * 6.0) * 0.006;
 
-        vec2 id = floor(st);
-        vec2 gv = fract(st) - 0.5;
-        float cellRand = hash12(id + cols * 3.7);
-        if (cellRand > 0.55) return vec3(0.0);
+          float dy = uv.y - pathY;
 
-        // Subtle organic wavy rivulet wiggle
-        float wiggle = sin(st.x * 4.5 + colRand * 12.0) * 0.14;
-        float dropX = -0.18 + sin(streamT + cellRand * 6.28) * 0.12;
-        vec2 headPos = vec2(dropX, wiggle);
-        vec2 dHead = (gv - headPos) * vec2(1.45, 0.72);
-        float headMask = smoothstep(0.22, 0.07, length(dHead));
+          // Smooth, continuous monotonic bead gliding right -> left along this long track (NO jumps!)
+          float phase = fract(1.0 - (t * speed + seed * 0.37)); // 1.0 (right) -> 0.0 (left)
+          float beadX = phase * 1.36 - 0.18;
 
-        // Wet shimmering streak trail behind the moving drop (to the right of headPos)
-        float behind = smoothstep(dropX - 0.04, dropX + 0.06, gv.x) * smoothstep(0.48, dropX + 0.05, gv.x);
-        float trailDist = abs(gv.y - wiggle);
-        float trailMask = smoothstep(0.095, 0.02, trailDist) * behind * 0.65;
+          // Long shimmering wet streak behind the bead (0.45..0.80 of full window width!)
+          float trailLen = 0.48 + fract(sin(seed * 53.0) * 9812.3) * 0.34;
+          float distBehind = uv.x - beadX;
+          float trailEnv = smoothstep(-0.01, 0.02, distBehind) * smoothstep(trailLen, 0.02, distBehind);
+          // Slight organic thickness pinch along the wet streak
+          float wMod = width * (0.65 + 0.55 * sin(uv.x * 19.0 + seed * 8.0) * 0.5 + 0.25);
+          float streakMask = smoothstep(wMod, wMod * 0.18, abs(dy)) * trailEnv;
 
-        float mask = max(headMask, trailMask);
-        vec2 nLocal = headMask > trailMask
-          ? (dHead / 0.22) * headMask
-          : vec2(0.0, (gv.y - wiggle) / 0.095) * trailMask * 0.7;
+          // Leading teardrop head smoothly pulling the water stream
+          vec2 dHead = vec2((uv.x - beadX) * 0.42, dy * 1.0);
+          float headR = width * 2.3;
+          float headMask = smoothstep(headR, headR * 0.22, length(dHead));
 
-        // Rotate normal back into screen space
-        vec2 nScreen = vec2(nLocal.x * ca - nLocal.y * sa, nLocal.x * sa + nLocal.y * ca);
-        return vec3(nScreen, mask);
+          float m = max(streakMask * 0.72, headMask);
+          vec2 n = headMask > streakMask * 0.72
+            ? (dHead / max(headR, 0.001)) * headMask
+            : vec2(-slope * 0.25, dy / max(wMod, 0.001)) * streakMask * 0.65;
+
+          totalN += n;
+          totalM = max(totalM, m);
+        }
+
+        return vec3(totalN, totalM);
+      }
+
+      vec3 applyRainyGreyGrade(vec3 c) {
+        float luma = dot(c, vec3(0.299, 0.587, 0.114));
+        // Desaturate ~40% toward moody overcast steel-grey while keeping deep shadows and warm window points alive
+        vec3 desat = mix(c, vec3(luma) * vec3(0.96, 0.99, 1.05), 0.40);
+        return desat;
       }
 
       void main() {
@@ -357,73 +364,71 @@ export function createWindowMaterial({ frameMap, normalMap, sceneTex }) {
         vec3 rawFrame = texture2D(uFrameMap, fUv).rgb;
         vec4 keyed = keyAndDespill(rawFrame, 0.14, 0.30);
 
-        float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.032;
+        float grain = (hash12(vUv * vec2(576.0, 1024.0) + fract(uTime * 24.0) * 100.0) - 0.5) * 0.030;
 
-        // Compute glass view with real refraction of uSceneTex!
-        vec3 drops1 = staticDropsLayer(vUv, 26.0, uTime);
-        vec3 drops2 = staticDropsLayer(vUv + vec2(0.37, 0.19), 44.0, uTime + 11.0);
-        vec3 riv1   = windRivuletLayer(vUv, 10.0, 0.42, uTime);
-        vec3 riv2   = windRivuletLayer(vUv + vec2(0.13, 0.41), 16.0, 0.62, uTime + 5.3);
+        // Compute natural wet glass refraction of uSceneTex
+        vec3 drops1 = staticDropsLayer(vUv, 32.0, uTime);
+        vec3 drops2 = staticDropsLayer(vUv + vec2(0.37, 0.19), 54.0, uTime + 11.0);
+        vec3 rivs   = longRivulets(vUv, uTime);
 
-        vec2 refrOffset = (drops1.xy * 0.026 + drops2.xy * 0.015 + riv1.xy * 0.034 + riv2.xy * 0.022);
-        float dropMask = clamp(drops1.z + drops2.z * 0.7 + riv1.z + riv2.z * 0.8, 0.0, 1.0);
+        vec2 refrOffset = (drops1.xy * 0.018 + drops2.xy * 0.010 + rivs.xy * 0.028);
+        float dropMask = clamp(drops1.z * 0.65 + drops2.z * 0.45 + rivs.z, 0.0, 1.0);
 
         // Refract the live 3D cityscape behind the wet glass
         vec2 sampleUv = clamp(vUv - refrOffset, 0.002, 0.998);
         vec3 sceneCol = texture2D(uSceneTex, sampleUv).rgb;
 
-        // Subtle bright lens rim & warm/electric specular glint on raindrops
-        float rim = smoothstep(0.15, 0.85, length(refrOffset) * 32.0);
-        vec3 dropGlintColor = mix(vec3(0.75, 0.84, 1.0), vec3(1.0, 0.78, 0.46), clamp(uLightIntensity * 0.55 + uTrainFlash * 0.6, 0.0, 1.0));
-        dropGlintColor = mix(dropGlintColor, vec3(0.85, 0.94, 1.0), uLightning * 0.85);
-        sceneCol += dropGlintColor * rim * dropMask * (0.20 + uLightIntensity * 0.16 + uLightning * 0.45);
+        // Subtle directional specular catch on the upper/lower curved edge of drops & long rivulets (NO white ring!)
+        float specCatch = smoothstep(0.35, 0.92, dot(normalize(refrOffset + vec2(0.0001)), normalize(vec2(0.35, 0.85)))) * dropMask;
+        vec3 dropHighlight = mix(vec3(0.76, 0.80, 0.86), vec3(0.92, 0.84, 0.72), clamp(uLightIntensity * 0.35 + uTrainFlash * 0.35, 0.0, 1.0));
+        dropHighlight = mix(dropHighlight, vec3(0.88, 0.94, 1.0), uLightning * 0.85);
+        sceneCol += dropHighlight * specCatch * (0.14 + uLightIntensity * 0.08 + uLightning * 0.38);
 
-        // Delicate exterior wind-blown rain streaks catching streetlamp & lightning light
+        // Delicate exterior wind-blown rain streaks
         vec2 rainUv = vec2(vUv.x * 0.88 + vUv.y * 0.47, -vUv.x * 0.47 + vUv.y * 0.88);
-        float streakX = floor(rainUv.x * 130.0);
+        float streakX = floor(rainUv.x * 135.0);
         float streakRand = hash12(vec2(streakX, 17.0));
-        float streakY = fract(rainUv.y * 7.5 + uTime * (4.2 + streakRand * 2.5) + streakRand * 10.0);
-        float streak = smoothstep(0.96, 1.0, fract(rainUv.x * 130.0)) * smoothstep(0.0, 0.15, streakY) * smoothstep(0.55, 0.15, streakY);
-        sceneCol += vec3(0.78, 0.84, 0.96) * streak * (0.045 + uLightning * 0.22 + uTrainFlash * 0.05);
+        float streakY = fract(rainUv.y * 7.5 + uTime * (4.0 + streakRand * 2.2) + streakRand * 10.0);
+        float streak = smoothstep(0.965, 1.0, fract(rainUv.x * 135.0)) * smoothstep(0.0, 0.15, streakY) * smoothstep(0.55, 0.15, streakY);
+        sceneCol += vec3(0.78, 0.82, 0.88) * streak * (0.035 + uLightning * 0.20 + uTrainFlash * 0.03);
 
-        // Subtle interior cabin fluorescent strip reflection & edge glass haze
+        // Subtle interior cabin fluorescent strip reflection & edge vignette
         vec2 gUv = vUv + uSway * 0.015;
         float diag = (gUv.y - 0.72) - (gUv.x - 0.5) * 0.42;
         float strip = exp(-abs(diag) * 26.0) * smoothstep(0.08, 0.22, gUv.x) * (1.0 - smoothstep(0.75, 0.92, gUv.x));
         float panels = smoothstep(0.12, 0.25, abs(sin(gUv.x * 16.5)));
-        float reflection = strip * panels * (0.085 + uTrainFlash * 0.035);
+        float reflection = strip * panels * (0.065 + uTrainFlash * 0.02);
 
         float edgeDist = length((vUv - vec2(0.5, 0.5)) * vec2(1.25, 0.95));
         float vignette = smoothstep(0.52, 0.95, edgeDist) * 0.16;
 
-        vec3 glassView = sceneCol * (1.0 - vignette) + vec3(0.76, 0.85, 1.0) * reflection + vec3(grain * 0.55);
+        vec3 glassView = applyRainyGreyGrade(sceneCol) * (1.0 - vignette) + vec3(0.76, 0.80, 0.86) * reflection + vec3(grain * 0.55);
 
-        // If pure glass opening, output immediately
         if (keyed.a < 0.05) {
           gl_FragColor = vec4(clamp(glassView, 0.0, 1.0), 1.0);
           return;
         }
 
         // Train interior metallic frame, rubber gasket, and handrail:
-        // Relight dynamically using flipped Nano Banana 3 camera-space normal map
+        // Desaturated cool-grey metallic relighting (no garish neon-orange bloom!)
         vec3 nSample = texture2D(uNormalMap, fUv).rgb;
         vec3 N = normalize(nSample * 2.0 - 1.0);
         N.x = -N.x;
 
         vec3 lampDir = normalize(vec3(uLightX - (vUv.x - 0.5) * 2.0, 0.35 - (vUv.y - 0.5), 0.75));
         float lampDiff = max(dot(N, lampDir), 0.0);
-        float lampSpec = pow(max(dot(N, normalize(lampDir + vec3(0.0, 0.0, 1.0))), 0.0), 28.0);
+        float lampSpec = pow(max(dot(N, normalize(lampDir + vec3(0.0, 0.0, 1.0))), 0.0), 32.0);
 
         vec3 skyDir = normalize(vec3((0.5 - vUv.x) * 1.6, (0.55 - vUv.y) * 1.2, 0.65));
         float skyDiff = max(dot(N, skyDir), 0.0);
 
-        vec3 trainLight = vec3(1.0, 0.76, 0.38) * (0.45 + lampDiff * 0.85 + lampSpec * 0.6) * uTrainFlash * 0.9;
-        vec3 boltLight  = vec3(0.72, 0.86, 1.0) * (0.35 + skyDiff * 1.25 + lampSpec * 0.5) * uLightning * 1.1;
+        vec3 trainLight = vec3(0.86, 0.80, 0.72) * (0.22 + lampDiff * 0.42 + lampSpec * 0.35) * uTrainFlash * 0.52;
+        vec3 boltLight  = vec3(0.78, 0.86, 0.96) * (0.30 + skyDiff * 1.05 + lampSpec * 0.45) * uLightning * 0.95;
 
-        vec3 base = keyed.rgb;
-        vec3 relit = base * (0.78 + skyDiff * 0.28)
-          + base * vec3(1.0, 0.66, 0.30) * (lampDiff * 0.55 + lampSpec * 0.45) * uLightIntensity
-          + vec3(1.0, 0.74, 0.42) * lampSpec * 0.24 * uLightIntensity
+        vec3 base = applyRainyGreyGrade(keyed.rgb);
+        vec3 relit = base * (0.76 + skyDiff * 0.24)
+          + base * vec3(0.88, 0.78, 0.66) * (lampDiff * 0.28 + lampSpec * 0.24) * uLightIntensity
+          + vec3(0.88, 0.82, 0.74) * lampSpec * 0.12 * uLightIntensity
           + base * trainLight
           + base * boltLight
           + vec3(grain);

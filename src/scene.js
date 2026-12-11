@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=12';
-import { getSectionInfo } from './music.js?v=12';
+import { createBuildingMaterial, createCutoutMaterial, createWindowMaterial } from './shaders.js?v=13';
+import { getSectionInfo } from './music.js?v=13';
 
 // Subtle 22° 3/4 forward perspective angle: deep enough to see 2–3 bars approaching
 // along the viaduct, gentle enough that architectural facades + 3D extruded side walls look completely natural!
